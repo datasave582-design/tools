@@ -598,7 +598,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               <div class="drop-zone" id="cutterDrop">
                 <i class="bi bi-cloud-arrow-up"></i>
                 <p>Drag &amp; drop image/PDF or <strong>Choose File</strong><br><span class="small-note">फोटो अपलोड करें</span></p>
-                <input type="file" id="cutterInput" accept="image/*,.pdf" hidden>
+                <input type="file" id="cutterInput" accept="image/*,application/pdf,.pdf" hidden>
               </div>
 
               <div class="mt-3 d-none" id="cutterModePanel">
@@ -2055,26 +2055,38 @@ function wireDrop(dropEl, inputEl, onFiles){
     const file = files[0];
     originalFileName = file.name.replace(/\.[^.]+$/, '');
     document.getElementById('pairWrap').classList.add('d-none');
-    if(file.type === 'application/pdf'){
-      toast('Rendering first page of PDF…','info');
-      const buf = await file.arrayBuffer();
-      const task = pdfjsLib.getDocument({data:buf});
-      task.onPassword = (update, reason)=>{
-        const p = prompt(reason===2 ? 'Galat password. Dobara likhein:' : 'PDF ka password likhein:');
-        if(p===null) task.destroy(); else update(p);
-      };
-      const pdf = await task.promise;
-      const page = await pdf.getPage(1);
-      const viewport = page.getViewport({scale:4});
-      const c = document.createElement('canvas'); c.width=viewport.width; c.height=viewport.height;
-      await page.render({canvasContext:c.getContext('2d'), viewport}).promise;
-      buildStageImage(c.toDataURL('image/png'));
-    } else {
-      const dataUrl = await fileToDataURL(file);
-      buildStageImage(dataUrl);
-    }
-    toast('Document loaded. Choose Auto or Manual cutter.','success');
+    try{
+      const head = await file.slice(0,1024).text(); // MIME type is often empty on phones
+      if(file.type==='application/pdf' || /\.pdf$/i.test(file.name) || head.includes('%PDF-')){
+        if(typeof pdfjsLib==='undefined') throw new Error('PDF library load nahi hui. Internet on karke page reload karein.');
+        toast('PDF khul rahi hai…','info');
+        const task = pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false});
+        task.onPassword = (update, reason)=> askPassword(reason===2, update, ()=>task.destroy());
+        const page = await (await task.promise).getPage(1);
+        const base = page.getViewport({scale:1});
+        const viewport = page.getViewport({scale:Math.min(4, 3500/Math.max(base.width,base.height))});
+        const c = document.createElement('canvas'); c.width=viewport.width; c.height=viewport.height;
+        await page.render({canvasContext:c.getContext('2d'), viewport}).promise;
+        buildStageImage(c.toDataURL('image/png'));
+      } else {
+        const url = await fileToDataURL(file); await loadImage(url);
+        buildStageImage(url);
+      }
+      toast('Document load ho gaya.','success');
+    }catch(e){
+      console.error(e);
+      stage.innerHTML = '<div class="text-center small-note p-3"></div>';
+      stage.firstChild.textContent = 'File nahi khuli: ' + (e?.message || e);
+      toast('File nahi khuli','error');
+    } finally { document.getElementById('cutterInput').value=''; }
   });
+
+  function askPassword(wrong, submit, cancel){
+    stage.innerHTML = `<div class="p-3 text-center" style="width:100%;max-width:300px"><p>${wrong?'Galat password, dobara likhein':'PDF ka password likhein'}</p><input type="password" class="form-control mb-2" id="pdfPass"><button type="button" class="btn btn-marigold btn-sm me-2" id="pdfOk">Kholein</button><button type="button" class="btn btn-outline-soft btn-sm" id="pdfNo">Cancel</button></div>`;
+    document.getElementById('pdfOk').onclick=()=>submit(document.getElementById('pdfPass').value);
+    document.getElementById('pdfNo').onclick=()=>{ cancel(); stage.innerHTML=''; };
+    stage.scrollIntoView({block:'center'});
+  }
 
   /* PDF card cut: boxes are fractions of page [x,y,w,h]. Aadhaar default is an estimate. */
   const boxKey = ()=>'csc_box_'+document.getElementById('docType').value;
