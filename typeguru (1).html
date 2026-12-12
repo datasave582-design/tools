@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TypeGuru: Hindi and English Typing Tutor</title>
+<meta name="claude:search" content="A typing tutor for students to learn English and Hindi (InScript) typing. It has lessons, timed speed tests, a falling words game, an on-screen keyboard and progress reports with speed, accuracy and mistakes. Also known as typing practice.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:light;box-sizing:border-box;--bg:#eef3f8;--card:#fff;--ink:#14213d;--mut:#5b6b85;--line:#cfd9e6;--acc:#1f5fbf;--ok:#12805c;--bad:#c5303b;--hi:#ffc83d;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1726;--card:#18233a;--ink:#e8eefb;--mut:#9aabc8;--line:#2f3f5f;--acc:#6ea8ff;--ok:#4cd3a2;--bad:#ff7b84}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1726;--card:#18233a;--ink:#e8eefb;--mut:#9aabc8;--line:#2f3f5f;--acc:#6ea8ff;--ok:#4cd3a2;--bad:#ff7b84}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Noto Sans Devanagari",sans-serif}
+main{max-width:860px;margin:auto;padding:12px}h1{margin:4px 0;font-size:1.5rem}[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button.on{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+textarea{width:100%;font-size:1.2rem}#text{font-size:1.45rem;line-height:2;max-height:9.5em;overflow:auto;position:relative}
+.w{padding:0 2px;border-radius:4px}.w.g{color:var(--ok)}.w.b{color:var(--bad);text-decoration:line-through}.w.c{background:var(--hi);color:#14213d}.w.c.e{background:var(--bad);color:#fff}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}#stats div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--mut);font-size:.8rem}#stats b{display:block;font-size:1.35rem;color:var(--ink)}
+progress{width:100%;height:14px;accent-color:var(--ok)}
+.kr{display:flex;justify-content:center;gap:4px;margin:4px 0}.k{flex:1;max-width:52px;min-width:0;text-align:center;padding:7px 0;border:1px solid var(--line);border-radius:6px;background:var(--card)}.k.n{background:var(--hi);color:#14213d;font-weight:700}.k.sp{max-width:300px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+#arena{position:relative;height:320px;overflow:hidden}#arena span{position:absolute;font-size:1.2rem;white-space:nowrap}
+h1{background:linear-gradient(120deg,#14213d,#1f5fbf);color:#fff;padding:14px 18px;border-radius:14px}
+button:hover{border-color:var(--acc)}:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.card{box-shadow:0 4px 18px #14213d14}#text{border-left:6px solid var(--acc);letter-spacing:.3px}
+#stats div{border-top:4px solid var(--acc)}textarea{border:2px solid var(--acc)}
+#kb{background:#14213d;padding:10px;border-radius:14px}#kb .k{background:#fff;color:#14213d;border:0;border-bottom:4px solid #9aabc8}#kb .k.n{background:var(--hi);border-bottom-color:#b98500;transform:translateY(2px)}
+@media(min-width:900px){
+ main{max-width:1180px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:20px;align-content:start;padding:20px}
+ main>h1{grid-column:1/-1}
+ #nav{grid-column:1;grid-row:2/span 5;flex-direction:column;align-items:stretch;align-self:start;position:sticky;top:12px;margin:0}
+ #nav button{text-align:left;padding:13px 16px;font-weight:600}
+ #opts,main>section{grid-column:2}#opts{margin-top:0}
+ #text{font-size:1.7rem;padding:18px 22px}textarea{font-size:1.4rem}
+ #kb .k{max-width:64px;padding:12px 0;font-size:1.15rem}#kb .k.sp{max-width:380px}
+}
+</style></head><body><main>
+<h1>TypeGuru ⌨️</h1>
+<div class="row" id="nav"><button data-m="course" class="on">45-day course</button><button data-m="lesson">Lessons</button><button data-m="test">Speed test</button><button data-m="weak">Weak words</button><button data-m="game">Game</button><button data-m="report">My progress</button></div>
+<div class="row" id="opts"><select id="lang" aria-label="Language"><option value="en">English</option><option value="hi">हिन्दी (InScript)</option></select><select id="lesson" aria-label="Lesson"></select><select id="mins" aria-label="Time"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select><button id="restart">Restart</button></div>
+<section id="practice">
+<div class="card" id="course"></div>
+<div id="stats"></div><progress id="bar" max="100" value="0"></progress>
+<div class="card" id="text"></div>
+<textarea id="inp" rows="2" placeholder="Start typing here. The timer starts with your first key." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<p id="hint"></p><div id="hands"></div><div id="kb"></div><div class="card" id="result" hidden></div>
+</section>
+<section id="game" hidden><div class="row"><button id="play">Start game</button><b id="score"></b></div><div class="card" id="arena"></div><textarea id="gin" rows="1" placeholder="Type a falling word, then press space"></textarea></section>
+<section id="report" hidden></section>
+</main>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let store={hist:[],words:{},keys:{}};
+try{store={...store,...JSON.parse(localStorage.getItem('typeguru'))}}catch{}
+const save=()=>{try{localStorage.setItem('typeguru',JSON.stringify(store))}catch{}};
+const L={en:[['Home row: a s d f j k l ;','asdf jkl; aaa sss ddd fff jjj kkk lll fad jad lad sad ask all dad fall flask salad'],['Home row: g h','gag hah had has gas gash hash half glass flash shall ghat'],['Top row','we were quit type your pour write quiet power tower query pretty'],['Bottom row','zoo van cab mix ban man can box zinc move climb vacant'],['All letters','the quick brown fox jumps over the lazy dog pack my box with five dozen liquor jugs'],['Capitals and punctuation','India is my country. Delhi, Mumbai and Chennai are big cities. Are you ready? Yes, I am!'],['Numbers','12 45 78 90 36 100 2026 15 August 26 January 9876 5432'],['Paragraph','Typing is a useful skill for every student. Sit straight, keep your wrists relaxed and look at the screen, not at the keys. First learn to type correctly. Speed will come with daily practice.']],
+hi:[['मूल पंक्ति 1','क र क र तक कर रत रक तर कत रख कथ'],['मूल पंक्ति: मात्राएँ','का की के को कि कु रा री रे रो पा पी पे पो'],['ऊपरी पंक्ति','आग आज बाग जब दाग गाना बाजा दादा हाथी'],['निचली पंक्ति','मन वन नल सब मत सम नमन सलमान मकान'],['सरल शब्द','घर जल फल कमल नगर सड़क किताब कलम पानी खाना'],['वाक्य','मेरा नाम राम है। यह मेरा घर है। हम रोज स्कूल जाते हैं।'],['अनुच्छेद','भारत हमारा देश है। यहाँ अनेक भाषाएँ बोली जाती हैं। हमें रोज टाइपिंग का अभ्यास करना चाहिए। पहले सही लिखना सीखें, गति अपने आप बढ़ेगी।']]};
+/* InScript: key code -> [normal, shift] */
+const rows={en:['1234567890-=','qwertyuiop[]',"asdfghjkl;'",'zxcvbnm,./']};
+const HI={q:'ौऔ',w:'ैऐ',e:'ाआ',r:'ीई',t:'ूऊ',y:'बभ',u:'हङ',i:'गघ',o:'दध',p:'जझ','[':'डढ',']':'़ञ',a:'ोओ',s:'ेए',d:'्अ',f:'िइ',g:'ुउ',h:'पफ',j:'रऱ',k:'कख',l:'तथ',';':'चछ',"'":'टठ',x:'ंँ',c:'मण',v:'न',b:'व',n:'लळ',m:'सश',',':',ष','.':'.।','/':'यय़','=':'ृऋ','\\':'ॉऑ'};
+const NUM={'3':'्र','5':'ज्ञ','6':'त्र','7':'क्ष','8':'श्र'};
+const CODE={Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Equal:'=',Backslash:'\\'};
+const FING={'1qaz':'left little','2wsx':'left ring','3edc':'left middle','45rtfgvb':'left index','67yuhjnm':'right index','8ik,':'right middle','9ol.':'right ring',"0-=p[];'/\\":'right little'};
+let mode='course', words=[], typed='', start=0, timer=0, keys=0, errs=0, done=false, missed=new Set();
+const lang=()=>$('lang').value, norm=s=>s.normalize('NFC');
+
+function fill(){$('lesson').innerHTML=L[lang()].map((l,i)=>`<option value="${i}">${i+1}. ${l[0]}</option>`).join('');}
+const today=()=>new Date().toLocaleDateString('en-CA');
+function course(){
+  const all=store.course||(store.course={});const c=all[lang()]||(all[lang()]={day:1,goal:30,date:'',sec:0,hit:false});
+  if(c.date!==today()){c.date=today();c.sec=0;}
+  return c;
+}
+const target=d=>Math.round(10+(d-1)*42/44);
+function showCourse(){
+  $('course').hidden=mode!=='course';if(mode!=='course')return;
+  const c=course(),ok=c.sec>=c.goal*60&&c.hit;
+  $('course').innerHTML=`<b>Day ${c.day} of 45</b>: target ${target(c.day)} WPM with 90% accuracy<div class="row">Daily practice <select id="goal">${[25,30,60,90].map(m=>`<option value="${m}" ${m===c.goal?'selected':''}>${m} minutes</option>`).join('')}</select></div><progress max="${c.goal*60}" value="${c.sec}" aria-label="Daily practice time"></progress><div>${Math.floor(c.sec/60)} of ${c.goal} minutes done today. Speed target ${c.hit?'reached ✅':'not reached yet'}.</div>${ok&&c.day<45?'<div class="row"><button id="next" class="on">Start day '+(c.day+1)+'</button></div>':''}`;
+  $('goal').onchange=e=>{c.goal=+e.target.value;save();showCourse();};
+  if($('next'))$('next').onclick=()=>{c.day++;c.sec=0;c.hit=false;save();reset();};
+}
+function courseText(){
+  const d=course().day,l=L[lang()];
+  if(d<=l.length)return Array(3).fill(l[d-1][1]).join(' ');
+  const weak=Object.keys(store.words).filter(k=>k.startsWith(lang()+':')).slice(-8).map(k=>k.slice(3));
+  return [...l.slice(-3).map(x=>x[1]),...weak].join(' ');
+}
+function reset(){
+  clearInterval(timer);start=keys=errs=0;done=false;typed='';missed=new Set();
+  let t=L[lang()][$('lesson').value][1];
+  if(mode==='test'){const pool=L[lang()].slice(-3).map(l=>l[1]).join(' ');t=Array(25).fill(pool).join(' ');}
+  if(mode==='course')t=courseText();
+  if(mode==='weak'){const w=Object.entries(store.words).filter(e=>e[0].startsWith(lang()+':')).sort((a,b)=>b[1]-a[1]).slice(0,15).map(e=>e[0].slice(3));t=w.length?[...w,...w,...w].join(' '):'';}
+  words=t?norm(t).split(/\s+/):[];
+  $('inp').value='';$('inp').disabled=!words.length;$('result').hidden=true;
+  $('text').innerHTML=words.length?words.map(w=>`<span class="w">${esc(w)}</span>`).join(' '):'No weak words yet. Words you mistype in lessons and tests appear here.';
+  $('text').scrollTop=0;$('lesson').hidden=mode!=='lesson';$('mins').hidden=mode!=='test';
+  showCourse();paint();stats();
+}
+function stats(){
+  const tw=typed.split(/\s+/), sec=start?(Date.now()-start)/1000:0;
+  let good=0;tw.forEach((w,i)=>{if(w===words[i])good+=w.length+1;else if(i===tw.length-1&&words[i]?.startsWith(w))good+=w.length;});
+  const wpm=sec>1?Math.round(good/5/(sec/60)):0, acc=keys?Math.max(0,Math.round((keys-errs)/keys*100)):100;
+  const limit=$('mins').value*60, time=mode==='test'?Math.max(0,limit-Math.floor(sec)):Math.floor(sec);
+  $('stats').innerHTML=[['Speed (WPM)',wpm],['Accuracy',acc+'%'],['Mistakes',errs],['Keys typed',keys],[mode==='test'?'Time left':'Time',Math.floor(time/60)+':'+String(time%60).padStart(2,'0')]].map(s=>`<div>${s[0]}<b>${s[1]}</b></div>`).join('');
+  $('bar').value=mode==='test'?sec/limit*100:words.length?Math.min(tw.length-1,words.length)/words.length*100:0;
+  if(mode==='test'&&start&&sec>=limit)finish();
+  return {wpm,acc,sec:Math.round(sec)};
+}
+function paint(){
+  const tw=typed.split(/\s+/), cur=tw.length-1;
+  document.querySelectorAll('.w').forEach((el,i)=>{el.className='w'+(i<cur?(tw[i]===words[i]?' g':' b'):i===cur?' c'+(words[i].startsWith(tw[i])?'':' e'):'');});
+  const el=document.querySelectorAll('.w')[cur];if(el)$('text').scrollTop=el.offsetTop-$('text').offsetTop-50;
+  const w=words[cur]||'', part=tw[cur]||'', ch=!w.startsWith(part)?'⌫':part.length<w.length?w[part.length]:' ';
+  keyboard(ch);
+}
+function keyboard(ch){
+  const hi=lang()==='hi';let key='',shift=false;
+  if(ch===' ')key=' ';
+  else if(hi){for(const [k,v] of Object.entries(HI)){const i=[...v].indexOf(ch);if(i>=0){key=k;shift=i===1;}}}
+  else{const S='!1@2#3$4%5^6&7*8(9)0_-+=:;"\'<,>.?/',i=S.indexOf(ch);if(i>=0&&i%2===0){key=S[i+1];shift=true;}else{key=ch.toLowerCase();shift=ch!==key;}}
+  $('kb').innerHTML=rows.en.map(r=>'<div class="kr">'+[...r].map(k=>`<div class="k ${k===key?'n':''}">${hi?(HI[k]?[...HI[k]][shift&&k===key?1:0]:k):k.toUpperCase()}</div>`).join('')+'</div>').join('')+`<div class="kr"><div class="k ${shift?'n':''}">Shift</div><div class="k sp ${key===' '?'n':''}">Space</div><div class="k ${ch==='⌫'?'n':''}">⌫</div></div>`;
+  const f=Object.entries(FING).find(e=>key&&e[0].includes(key));
+  const names=['left little','left ring','left middle','left index','left thumb','right thumb','right index','right middle','right ring','right little'];
+  const on=[ch==='⌫'?9:key===' '?5:f?names.indexOf(f[1]):-1];if(shift&&f)on.push(on[0]<5?9:0);
+  const H=[45,62,72,65,35,35,65,72,62,45],X=[10,36,62,88,122,178,212,238,264,290];
+  $('hands').innerHTML=`<svg viewBox="0 0 320 130" width="100%" style="max-width:420px;display:block;margin:auto" role="img" aria-label="Hands showing which finger to use"><g fill="var(--line)"><rect x="10" y="85" width="100" height="40" rx="18"/><rect x="212" y="85" width="100" height="40" rx="18"/></g>${H.map((h,i)=>`<rect x="${X[i]}" y="${i===4||i===5?80:95-h}" width="20" height="${h}" rx="10" fill="${on.includes(i)?'var(--hi)':'var(--card)'}" stroke="var(--mut)"/>`).join('')}</svg>`;
+  $('hint').textContent=ch==='⌫'?'Mistake: press Backspace and correct it.':key===' '?'Use your thumb for Space.':f?`Use your ${f[1]} finger${shift?' and hold Shift':''}.`:'';
+}
+function onType(){
+  if(done)return;
+  const v=norm($('inp').value.replace(/\n/g,' '));
+  if(!start&&v){start=Date.now();timer=setInterval(stats,500);}
+  if(v.length>typed.length){
+    const tw=v.split(/\s+/), i=tw.length-1, part=tw[i], space=/\s$/.test(v), j=space?i-1:i, w=words[j];
+    keys+=v.length-typed.length;
+    const wrong=space?tw[j]!==w:!w?.startsWith(part);
+    if(wrong&&w){errs++;missed.add(w);const exp=w[space?tw[j].length:part.length-1]||' ';store.keys[exp]=(store.keys[exp]||0)+1;}
+  }
+  typed=v;paint();stats();
+  const tw=v.split(/\s+/);
+  if(tw.length>words.length||(tw.length===words.length&&tw.at(-1)===words.at(-1)))finish();
+}
+function finish(){
+  if(done)return;done=true;clearInterval(timer);$('inp').disabled=true;
+  const r=stats(), list=[...missed];
+  list.forEach(w=>{const k=lang()+':'+w;store.words[k]=(store.words[k]||0)+1;});
+  store.hist.push({d:new Date().toLocaleDateString('en-IN'),l:lang(),m:mode,...r});store.hist=store.hist.slice(-100);
+  if(mode==='course'){const c=course();c.sec+=r.sec;if(r.wpm>=target(c.day)&&r.acc>=90)c.hit=true;}
+  save();showCourse();
+  $('result').hidden=false;
+  $('result').innerHTML=`<h3>${r.acc>=95?'Excellent work':r.acc>=85?'Good. Aim for 95% accuracy':'Slow down and type correctly first'}</h3><p>${r.wpm} WPM, ${r.acc}% accuracy, ${r.sec} seconds.</p><p><b>Words with mistakes:</b> ${list.map(esc).join(', ')||'none'}</p><button id="again" class="on">Next round</button>`;
+  $('again').onclick=()=>{reset();$('inp').focus();};
+  $('result').scrollIntoView({behavior:'smooth'});
+}
+$('inp').addEventListener('input',onType);
+['paste','drop'].forEach(e=>$('inp').addEventListener(e,x=>x.preventDefault()));
+/* Hindi on an English keyboard: no system setup needed */
+function hindiKey(e){
+  if(lang()!=='hi'||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=CODE[e.code]||(/^Key/.test(e.code)?e.code[3].toLowerCase():''), d=/^Digit/.test(e.code)?e.code[5]:'';
+  const out=HI[k]?[...HI[k]][e.shiftKey?1:0]||[...HI[k]][0]:e.shiftKey?NUM[d]:'';
+  if(!out||!/^[\x20-\x7e]$/.test(e.key))return;
+  e.preventDefault();const t=e.currentTarget===document?$(mode==='game'?'gin':'inp'):e.target;t.setRangeText(out,t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'));
+}
+$('inp').addEventListener('keydown',hindiKey);$('gin').addEventListener('keydown',hindiKey);
+
+/* Falling words game */
+let falling=[],loop=0,score=0,lives=0,tick=0;
+function stop(){clearInterval(loop);loop=0;falling.forEach(f=>f.remove());falling=[];$('play').textContent='Start game';}
+$('play').onclick=()=>{
+  if(loop)return stop();
+  stop();score=tick=0;lives=5;$('arena').textContent='';$('gin').value='';$('gin').focus();$('play').textContent='Stop game';
+  const pool=[...new Set(L[lang()].flatMap(l=>l[1].split(' ')))];
+  loop=setInterval(()=>{
+    if(tick++%Math.max(15,40-score)===0){const s=document.createElement('span');s.textContent=norm(pool[Math.random()*pool.length|0]);s.style.left=Math.random()*70+'%';s.y=0;$('arena').append(s);falling.push(s);}
+    falling=falling.filter(s=>{s.y+=1.5+score/30;s.style.top=s.y+'px';if(s.y<290)return true;s.remove();lives--;return false;});
+    $('score').textContent=`Score ${score} | Lives ${Math.max(0,lives)}`;
+    if(lives<=0){stop();$('arena').textContent='Game over. Your score: '+score;}
+  },80);
+};
+$('gin').addEventListener('input',e=>{
+  if(!/\s$/.test(e.target.value))return;
+  const w=norm(e.target.value.trim()),i=falling.findIndex(s=>s.textContent===w);
+  if(i>=0){falling[i].remove();falling.splice(i,1);score++;}
+  e.target.value='';
+});
+
+function report(){
+  const h=store.hist, best=Math.max(0,...h.map(x=>x.wpm)), mins=Math.round(h.reduce((n,x)=>n+x.sec,0)/60);
+  const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`${esc(k.replace(/^(en|hi):/,''))||'space'} (${v})`).join(', ')||'none yet';
+  const last=h.slice(-30), max=Math.max(10,...last.map(x=>x.wpm));
+  $('report').innerHTML=`<div class="card"><b>Best speed:</b> ${best} WPM<br><b>Practice time:</b> ${mins} minutes<br><b>Sessions:</b> ${h.length}</div><div class="card">Speed in your last sessions<svg viewBox="0 0 300 100" width="100%">${last.map((x,i)=>`<rect x="${i*10}" y="${100-x.wpm/max*95}" width="7" height="${x.wpm/max*95}" fill="var(--acc)"><title>${x.wpm} WPM</title></rect>`).join('')}</svg></div><div class="card"><b>Difficult keys:</b> ${top(store.keys)}<br><b>Difficult words:</b> ${top(store.words)}</div><div class="card" style="overflow:auto"><table><tr><th>Date</th><th>Type</th><th>WPM</th><th>Accuracy</th></tr>${h.slice(-10).reverse().map(x=>`<tr><td>${esc(x.d)}</td><td>${x.l==='hi'?'Hindi':'English'} ${esc(x.m)}</td><td>${+x.wpm}</td><td>${+x.acc}%</td></tr>`).join('')}</table></div><button id="clear">Clear my progress</button> ${location.protocol==='file:'?'<button id="dl">Download report (CSV)</button>':''}`;
+  if($('dl'))$('dl').onclick=()=>{
+    const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+    const data=[['Date','Language','Type','WPM','Accuracy','Seconds'],...h.map(x=>[x.d,x.l,x.m,x.wpm,x.acc,x.sec]),[],['Wrong word','Times'],...Object.entries(store.words).map(([k,v])=>[k.slice(3),v])];
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='typing-report.csv';a.click();
+  };
+  $('clear').onclick=e=>{if(e.target.textContent!=='Tap again to clear'){e.target.textContent='Tap again to clear';return;}store={hist:[],words:{},keys:{}};save();report();};
+}
+$('nav').onclick=e=>{
+  const m=e.target.dataset.m;if(!m)return;mode=m;stop();clearInterval(timer);
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b===e.target));
+  $('practice').hidden=m==='game'||m==='report';$('game').hidden=m!=='game';$('report').hidden=m!=='report';$('opts').hidden=m==='report';
+  $('restart').hidden=m==='game';
+  if(m==='report')report();else reset();
+  if(m==='game'){$('lesson').hidden=$('mins').hidden=true;}
+};
+$('lang').onchange=()=>{fill();stop();reset();if(mode==='game')$('lesson').hidden=$('mins').hidden=true;};
+$('lesson').onchange=$('mins').onchange=$('restart').onclick=()=>{reset();$('inp').focus();};
+fill();reset();
+/* typing works even if the box was not clicked first */
+const box=()=>$(mode==='game'?'gin':'inp');
+document.addEventListener('keydown',e=>{
+  if(mode==='report'||e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1||/TEXTAREA|SELECT|INPUT/.test(e.target.tagName)||(e.target.tagName==='BUTTON'&&e.key===' ')||box().disabled)return;
+  box().focus();hindiKey(e);
+});
+$('text').onclick=()=>$('inp').focus();
+$('inp').focus();
+</script></body></html>
