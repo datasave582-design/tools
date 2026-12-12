@@ -109,5 +109,58 @@ function showJobs(data){
   $('jobList').innerHTML=list.map(j=>`<div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-2"><div><b>${esc(j.title)}</b><br><small>Last date: ${j.last?esc(j.last.split('-').reverse().join('-')):'site par dekhein'}</small></div>${link('Apply',j.url)}</div>`).join('')||'Abhi koi nayi bharti nahi hai.';
 }
 showJobs(load('csc_jobs',{}));
-try{firebase.auth().onAuthStateChanged(u=>{if(u)firebase.database().ref('jobs').on('value',x=>{save('csc_jobs',x.val()||{});showJobs(x.val());},()=>toast('Job list load nahi hui','error'));});}catch(e){console.warn(e)}
+/* Firebase bachat: din me ek baar list lao, baaki phone/PC me saved copy */
+let offTimer;
+async function fetchJobs(force){
+  if(!force && load('csc_jobs_day','')===today()) return;
+  try{
+    if(!firebase.auth().currentUser){ if(force) toast('License login ke baad list aayegi','info'); return; }
+    clearTimeout(offTimer); firebase.database().goOnline();
+    const x=await firebase.database().ref('jobs').once('value');
+    save('csc_jobs',x.val()||{}); save('csc_jobs_day',today()); showJobs(x.val());
+    if(force) toast('List update ho gayi');
+    offTimer=setTimeout(()=>firebase.database().goOffline(),30000);
+  }catch(e){console.warn(e); toast('Job list load nahi hui','error');}
+}
+$('jobList').insertAdjacentHTML('beforebegin','<button type="button" class="btn btn-sm btn-teal mb-2" id="jobRefresh">List refresh karein</button>');
+$('jobRefresh').onclick=()=>fetchJobs(true);
+try{firebase.auth().onAuthStateChanged(u=>{if(u){firebase.database().goOnline();fetchJobs(false);}});}catch(e){console.warn(e)}
+/* login/activate dabane par connection wapas chalu */
+document.getElementById('cscGateForm')?.addEventListener('submit',()=>{clearTimeout(offTimer);firebase.database().goOnline();},true);
+
+/* Camera + File: dono button */
+['bg','cutter'].forEach(k=>{
+  const input=$(k+'Input'); input.removeAttribute('capture');
+  $(k+'Drop').insertAdjacentHTML('afterend',`<div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-marigold btn-sm flex-fill" id="${k}Cam">Camera</button><button type="button" class="btn btn-teal btn-sm flex-fill" id="${k}File">File / Gallery</button></div><input type="file" id="${k}CamIn" accept="image/*" capture="environment" hidden>`);
+  $(k+'File').onclick=()=>input.click();
+  $(k+'Cam').onclick=()=>$(k+'CamIn').click();
+  $(k+'CamIn').onchange=e=>{if(!e.target.files.length)return;const d=new DataTransfer();d.items.add(e.target.files[0]);input.files=d.files;input.dispatchEvent(new Event('change'));e.target.value='';};
+});
+})();
+
+/* UPI plan QR. Daam aur WhatsApp number yahan badlein. */
+(function(){
+const UPI='Rishabhsisodiya@ybl', NAME='Rishabh', WHATSAPP=''; // 91 ke saath 12 ank
+const PLANS=[['1 Saal',999],['Lifetime',2499]];
+function mount(box,id){
+  if(!box) return;
+  box.insertAdjacentHTML('beforeend',`<div class="mt-3 text-center"><b>Plan kharidein (UPI)</b><div class="d-flex gap-2 mt-2">${PLANS.map((p,i)=>`<button type="button" class="btn btn-outline-soft btn-sm flex-fill" data-plan="${i}">${p[0]} ₹${p[1]}</button>`).join('')}</div><div id="${id}" class="mt-2"></div></div>`);
+  const out=document.getElementById(id);
+  out.parentElement.addEventListener('click',e=>{
+    const b=e.target.closest('[data-plan]'); if(!b) return;
+    const [plan,amt]=PLANS[b.dataset.plan];
+    const link=`upi://pay?pa=${encodeURIComponent(UPI)}&pn=${encodeURIComponent(NAME)}&am=${amt}&cu=INR&tn=${encodeURIComponent('CSC Suite '+plan)}`;
+    out.innerHTML=`<div style="background:#fff;padding:12px;display:inline-block"></div><p class="mb-1">₹${amt} — ${UPI}</p><a class="btn btn-marigold btn-sm" href="${link}">UPI app se pay karein</a><p class="small-note mt-2">Payment ke baad screenshot aur apna email developer ko bhejein. License jaanch ke baad chalu hoga.</p>${WHATSAPP?`<a class="btn btn-teal btn-sm" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent('CSC Suite '+plan+' ₹'+amt+' payment kiya. Mera email: ')}">WhatsApp karein</a>`:''}`;
+    if(window.QRCode) new QRCode(out.firstChild,{text:link,width:180,height:180});
+    else out.firstChild.textContent='QR load nahi hua. Neeche wale button se pay karein.';
+  });
+}
+mount(document.getElementById('cscGateForm')?.parentElement,'qrGate');
+const gate=document.getElementById('cscAccessGate'); if(gate) gate.style.overflowY='auto';
+// Trial ke dauran bhi kharid sakein
+const side=document.getElementById('sidebar');
+side.insertAdjacentHTML('beforeend','<div class="nav-tool" data-tool="buy"><i class="bi bi-qr-code"></i> Plan kharidein</div>');
+side.lastElementChild.onclick=()=>goToTool('buy');
+document.querySelector('.content').insertAdjacentHTML('beforeend','<section class="tool-section" id="tool-buy"><div class="panel" id="buyBox"></div></section>');
+mount(document.getElementById('buyBox'),'qrBuy');
 })();

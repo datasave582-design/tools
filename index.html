@@ -1782,7 +1782,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <script type="module">
-  import { removeBackground } from "https://cdn.jsdelivr.net/npm/@imgly/background-removal/+esm";
+  import { removeBackground } from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
   window.CSCRemoveBackground = removeBackground;
 </script>
 
@@ -2456,7 +2456,7 @@ function wireDrop(dropEl, inputEl, onFiles){
     spinnerShow('AI is removing the background…','First run may download the AI model.');
     $('bgAiRemoveBtn').disabled=true;
     try{
-      const blob=await window.CSCRemoveBackground(originalFile,{progress:(key,current,total)=>{
+      const blob=await window.CSCRemoveBackground(originalFile,{model:'isnet_fp16',progress:(key,current,total)=>{
         if(total){const pct=Math.max(1,Math.round(current/total*100));progressText.textContent=`${key||'AI model'} · ${pct}%`;}
       }});
       const url=URL.createObjectURL(blob);
@@ -2464,6 +2464,10 @@ function wireDrop(dropEl, inputEl, onFiles){
       cutoutCanvas=document.createElement('canvas');cutoutCanvas.width=img.width;cutoutCanvas.height=img.height;
       cutoutCanvas.getContext('2d').drawImage(img,0,0);
       URL.revokeObjectURL(url);
+      // saaf kinare: halki parchhai hatao, pakke hisse ko pura rakho
+      const cc=cutoutCanvas.getContext('2d'), d=cc.getImageData(0,0,cutoutCanvas.width,cutoutCanvas.height);
+      for(let i=3;i<d.data.length;i+=4) d.data[i]=Math.max(0,Math.min(255,(d.data[i]-30)*255/195));
+      cc.putImageData(d,0,0);
       selectedBg='transparent';
       document.querySelectorAll('.bg-bg-choice').forEach(b=>b.classList.toggle('active',b.dataset.bg==='transparent'));
       undo=[];redo=[];renderComposite();snapshot();
@@ -2474,6 +2478,19 @@ function wireDrop(dropEl, inputEl, onFiles){
     }finally{ $('bgAiRemoveBtn').disabled=false;spinnerHide(); }
   }
   $('bgAiRemoveBtn').onclick=aiRemove;
+  $('bgAiRemoveBtn').insertAdjacentHTML('afterend','<button type="button" class="btn btn-teal w-100 mt-2" id="bgPassBtn">Passport photo download (3.5 × 4.5 cm)</button>');
+  $('bgPassBtn').onclick=()=>{
+    if(!cutoutCanvas) return toast('Pehle photo daalein','error');
+    const W=cutoutCanvas.width,H=cutoutCanvas.height,p=cutoutCanvas.getContext('2d').getImageData(0,0,W,H).data;
+    let x0=W,x1=0,y0=H,y1=0;
+    for(let y=0;y<H;y+=3) for(let x=0;x<W;x+=3) if(p[(y*W+x)*4+3]>128){ x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y); }
+    if(x1<=x0) return toast('Photo me vyakti nahi mila','error');
+    const c=document.createElement('canvas'); c.width=413; c.height=531;
+    const g=c.getContext('2d'); g.fillStyle=selectedBg.startsWith('#')?selectedBg:'#ffffff'; g.fillRect(0,0,413,531);
+    const k=Math.max(Math.min(413*0.9/(x1-x0), 531*0.92/(y1-y0)), 531*0.92/(y1-y0)*0.8);
+    g.drawImage(cutoutCanvas, 206-(x0+x1)/2*k, 40-y0*k, W*k, H*k);
+    downloadDataUrl(c.toDataURL('image/jpeg',0.95),'passport_photo.jpg');
+  };
 
   $('bgResetOriginalBtn').onclick=()=>{
     if(!originalImg)return;
@@ -3317,5 +3334,6 @@ const NK='csc_daily_notes_v1';if(D('dnotesText'))D('dnotesText').value=localStor
 })();
 </script>
 <script src="csc-pro.js"></script>
+<script src="school.js"></script>
 </body>
 </html>
