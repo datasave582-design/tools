@@ -8,7 +8,7 @@
 <script src="./plans.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { getDatabase, ref, get, set, update } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js";
 
 const cfg=window.CSC_FIREBASE_CONFIG;
@@ -52,7 +52,8 @@ async function requireAdmin(){
 async function login(){
   try{
     $("login").disabled=true; out('Signing in…');
-    const email=$("adminEmail").value.trim(), pass=$("adminPass").value;
+    let email=$("adminEmail").value.trim().toLowerCase(); if(email&&!email.includes("@")) email+="@"+cfg.authDomain;
+    const pass=$("adminPass").value;
     if(!email||!pass) throw new Error('Enter Admin email and password.');
     await signInWithEmailAndPassword(auth,email,pass);
     const u=await requireAdmin();
@@ -121,7 +122,17 @@ async function savePlans(){
   }catch(e){fail(e)}
 }
 
+async function changePass(){
+  try{
+    const u=await requireAdmin(), old=$('adminPass').value, nw=$('newPass').value;
+    if(!old||nw.length<8) throw new Error('Upar purana password aur yahan kam se kam 8 akshar ka naya password dalein.');
+    await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,old));
+    await updatePassword(u,nw); $('adminPass').value=$('newPass').value=''; out('Password badal gaya.');
+  }catch(e){fail(e)}
+}
+
 window.addEventListener('DOMContentLoaded',()=>{
+  $('chPass').addEventListener('click',changePass);
   drawPlans(window.CSCPlans.merge());
   $('planSave').addEventListener('click',savePlans);
   $("login").addEventListener('click',login);
@@ -158,8 +169,9 @@ $('jAdd').onclick=async()=>{
 <h1>CSC Suite — Firebase Admin</h1>
 <div class="note"><b>Firebase Spark compatible.</b> This panel uses Firebase Authentication + Realtime Database. First create the Admin user in Authentication → Users, then add <b>admins/YOUR_ADMIN_UID = true</b> in Realtime Database.</div>
 <div class="status" id="adminStatus">Not signed in</div>
-<div class="grid"><input id="adminEmail" type="email" placeholder="Admin email" autocomplete="username"><input id="adminPass" type="password" placeholder="Admin password" autocomplete="current-password"></div>
+<div class="grid"><input id="adminEmail" type="text" autocapitalize="none" placeholder="Username (admin)" autocomplete="username"><input id="adminPass" type="password" placeholder="Admin password" autocomplete="current-password"></div>
 <div class="grid"><button id="login">Admin Login</button><button id="logout" class="secondary">Logout</button></div>
+<div class="grid"><input id="newPass" type="password" placeholder="Naya password" autocomplete="new-password"><button id="chPass" class="secondary">Password badlein</button></div>
 <hr>
 <input id="uid" placeholder="Customer Firebase UID"><input id="email" type="email" placeholder="Customer email">
 <input id="licenseId" placeholder="License ID e.g. CSC-2026-001">
