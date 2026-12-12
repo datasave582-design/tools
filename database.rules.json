@@ -24,6 +24,39 @@
     "jobs": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+    },
+    "typeguruRequests": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$id": {
+        ".write": "!data.exists() && newData.exists() && now < 1798741800000",
+        ".validate": "newData.hasChildren(['name','mobile','email','city','createdAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "mobile": {
+          ".validate": "newData.isString() && newData.val().length === 10"
+        },
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "city": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "createdAt": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "typeguruUsers": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$key": {
+        ".read": "auth != null && auth.token.email.replace('.', ',') === $key"
+      }
     }
   }
 }

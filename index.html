@@ -442,10 +442,10 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
     const ref=db.ref('licenses/'+user.uid), snap=await ref.once('value');
     if(!snap.exists()) throw new Error('License record not found. Contact Developer: +91 93238 838');
     const lic=snap.val();
+    const off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;
     if(lic.status==='blocked') throw new Error('This license is blocked. Contact Developer: +91 93238 838');
     if(lic.plan!=='lifetime' && Number(lic.expiryAt||0)>0 && Date.now()+off>Number(lic.expiryAt)) throw new Error('License expired. Contact Developer: +91 93238 838');
     const dev=deviceId();
-    const off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;
     if(lic.activeDeviceId && lic.activeDeviceId!==dev){contact.style.display='block';throw new Error('This license is already activated on another PC.');}
     if(!lic.activeDeviceId){
       await ref.update({activeDeviceId:dev,activatedAt:Date.now()});
@@ -3370,5 +3370,6 @@ const NK='csc_daily_notes_v1';if(D('dnotesText'))D('dnotesText').value=localStor
 <script src="csc-pro.js"></script>
 <script src="school.js"></script>
 <script src="passport.js"></script>
+<script src="typeguru-offer.js"></script>
 </body>
 </html>

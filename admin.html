@@ -15,13 +15,14 @@ summary{font-weight:700;cursor:pointer}label{font-size:14px}label input[type=che
 </style></head><body>
 <div id="login"><form class="card" id="loginForm"><h2>🔐 CSC Suite Admin</h2><input id="user" placeholder="Username" autocapitalize="none" required><input id="pass" type="password" placeholder="Password" required><button>Sign in</button></form></div>
 <div id="app" hidden>
-<header><h3>CSC Suite Admin</h3><nav><button data-t="home" class="on">Dashboard</button><button data-t="lic">Licenses</button><button data-t="plans">Plans</button><button data-t="jobs">Vacancies</button><button data-t="acc">Account</button><button id="logout">Logout</button></nav></header>
+<header><h3>CSC Suite Admin</h3><nav><button data-t="home" class="on">Dashboard</button><button data-t="lic">Licenses</button><button data-t="plans">Plans</button><button data-t="jobs">Vacancies</button><button data-t="tg">TypeGuru</button><button data-t="acc">Account</button><button id="logout">Logout</button></nav></header>
 <main>
 <section id="home"><div class="grid" id="stats"></div><div class="card scroll" style="margin-top:16px"><input id="search" placeholder="Search email or license ID"><table><thead><tr><th>Email</th><th>License</th><th>Plan</th><th>Expiry</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <section id="lic" hidden><div class="card"><h3>Create / Renew License</h3><input id="uid" placeholder="Customer Firebase UID"><input id="email" type="email" placeholder="Customer email"><input id="licenseId" placeholder="License ID, e.g. CSC-2026-001"><select id="plan"></select><input id="days" type="number" min="1" placeholder="Days (custom plan only)"><input id="parentUid" placeholder="Second device: UID of first account (else blank)"><button id="save" class="green">Save License</button></div>
 <div class="card"><h3>Manage License</h3><input id="mUid" placeholder="Customer UID (or tap a row on Dashboard)"><div class="grid"><button data-a="reset" class="grey">Reset Device</button><button data-a="block" class="red">Block</button><button data-a="unblock" class="green">Unblock</button></div></div></section>
 <section id="plans" hidden><button id="addPlan">＋ Add New Plan</button><div id="planBox"></div><div class="card"><label>Second device discount %<input id="disc" type="number" min="0" max="90"></label><button id="planSave" class="green">Save All Plans</button></div></section>
 <section id="jobs" hidden><div class="card"><h3>Add a Vacancy</h3><input id="jT" placeholder="Title"><input id="jU" placeholder="Apply link (https://...)"><label>Last date<input id="jL" type="date"></label><button id="jAdd">Publish</button></div></section>
+<section id="tg" hidden><div class="card"><h3>Send TypeGuru</h3><input id="tgEmail" type="email" placeholder="Customer email"><input id="tgMobile" placeholder="Mobile (10 digits)"><input id="tgPass" placeholder="Password (blank = auto)"><button id="tgMake" class="green">Set login</button><button id="tgStop" class="red">Block this email</button><div id="tgSend"></div></div><div class="card scroll"><h3>Requests</h3><table><tbody id="tgRows"></tbody></table></div></section>
 <section id="acc" hidden><div class="card"><h3>Change Password</h3><input id="oldPass" type="password" placeholder="Current password"><input id="newPass" type="password" placeholder="New password (8+ characters)"><button id="chPass">Change Password</button></div></section>
 </main></div>
 <div id="out" hidden></div>
@@ -47,6 +48,8 @@ $('loginForm').onsubmit=run(async()=>{
   $('pass').value=''; $('login').hidden=true; $('app').hidden=false;
   onValue(ref(db,'licenses'),s=>{lics=s.val()||{};drawLics()},e=>say('Customer list: publish the new database rules.'));
   cat=P.merge((await get(ref(db,'plans'))).val()); drawPlans();
+  onValue(ref(db,'typeguruRequests'),s=>{reqs=s.val()||{};drawTg()},()=>say('TypeGuru: publish the new database rules.'));
+  onValue(ref(db,'typeguruUsers'),s=>{tgUsers=s.val()||{};drawTg()},()=>{});
 });
 $('logout').onclick=()=>A.signOut(auth).then(()=>location.reload());
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
@@ -108,6 +111,31 @@ $('jAdd').onclick=run(async()=>{
   if(!title||!url.startsWith('https://')) throw new Error('Enter a title and an https:// link.');
   await set(ref(db,'jobs/j'+Date.now()),{title,url,last:$('jL').value,added:Date.now()});
   $('jT').value=$('jU').value=$('jL').value=''; say('Vacancy published.');
+});
+let reqs={}, tgUsers={}, maker;
+const tgKey=e=>e.replace(/\./g,',');
+function drawTg(){
+  $('tgRows').innerHTML=Object.values(reqs).sort((a,b)=>b.createdAt-a.createdAt).map(q=>`<tr data-e="${esc(q.email)}" data-m="${esc(q.mobile)}"><td>${esc(q.name)}<br>${esc(q.city)}</td><td>${esc(q.mobile)}<br>${esc(q.email)}</td><td>${tgUsers[tgKey(q.email)]?.active?'Allowed':'New'}</td></tr>`).join('')||'<tr><td>No requests yet.</td></tr>';
+}
+$('tgRows').onclick=e=>{const d=e.target.closest('[data-e]')?.dataset;if(!d)return;$('tgEmail').value=d.e;$('tgMobile').value=d.m;$('tgPass').value='';$('tgSend').innerHTML='';scrollTo(0,0);};
+$('tgMake').onclick=run(async()=>{
+  const email=$('tgEmail').value.trim().toLowerCase(), mob=$('tgMobile').value.trim();
+  if(!email.includes('@')) throw new Error('Enter customer email.');
+  let pass=$('tgPass').value||'Tg'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36)+'7';
+  if(pass.length<6) throw new Error('Password needs 6+ characters.');
+  maker||=A.initializeAuth(initializeApp(cfg,'maker'),{persistence:A.inMemoryPersistence});
+  let line='Password: '+pass;
+  try{await A.createUserWithEmailAndPassword(maker,email,pass);await A.signOut(maker);$('tgPass').value=pass;}
+  catch(x){if(x.code!=='auth/email-already-in-use')throw x;line='Use your old password (or tap "Forgot password" in the file).';}
+  await set(ref(db,'typeguruUsers/'+tgKey(email)),{email,active:true,createdAt:Date.now()});
+  const text=`TypeGuru typing tool\nEmail: ${email}\n${line}\nOpen typeguru.html with internet on and log in.`;
+  const link=(u,t)=>`<a target="_blank" rel="noopener" href="${esc(u)}"><button type="button">${t}</button></a>`;
+  $('tgSend').innerHTML=`<p style="white-space:pre-wrap">${esc(text)}</p>`+(mob.length===10?link('https://wa.me/91'+mob+'?text='+encodeURIComponent(text),'Send on WhatsApp'):'')+link('mailto:'+email+'?subject=TypeGuru&body='+encodeURIComponent(text),'Send by Email')+'<p>Attach typeguru.html in the chat or mail.</p>';
+});
+$('tgStop').onclick=run(async()=>{
+  const email=$('tgEmail').value.trim().toLowerCase();
+  if(!tgUsers[tgKey(email)]) throw new Error('This email is not allowed yet.');
+  await update(ref(db,'typeguruUsers/'+tgKey(email)),{active:false}); say('Blocked.');
 });
 $('chPass').onclick=run(async()=>{
   const u=auth.currentUser, nw=$('newPass').value;
