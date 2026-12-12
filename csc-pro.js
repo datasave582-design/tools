@@ -166,13 +166,41 @@ try{firebase.auth().onAuthStateChanged(u=>{if(u){firebase.database().goOnline();
 /* login/activate dabane par connection wapas chalu */
 document.getElementById('cscGateForm')?.addEventListener('submit',()=>{clearTimeout(offTimer);firebase.database().goOnline();},true);
 
-/* Camera + File: dono button */
-['bg','cutter'].forEach(k=>{
-  const input=$(k+'Input'); input.removeAttribute('capture');
-  $(k+'Drop').insertAdjacentHTML('afterend',`<div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-marigold btn-sm flex-fill" id="${k}Cam">Camera</button><button type="button" class="btn btn-teal btn-sm flex-fill" id="${k}File">File / Gallery</button></div><input type="file" id="${k}CamIn" accept="image/*" capture="environment" hidden>`);
-  $(k+'File').onclick=()=>input.click();
-  $(k+'Cam').onclick=()=>$(k+'CamIn').click();
-  $(k+'CamIn').onchange=e=>{if(!e.target.files.length)return;const d=new DataTransfer();d.items.add(e.target.files[0]);input.files=d.files;input.dispatchEvent(new Event('change'));e.target.value='';};
+/* Camera + File: har photo-upload par dono button. Drop-zone / File = gallery ya files, Camera = camera. */
+const FILE_ACCEPT='.jpg,.jpeg,.png,.webp,.bmp,.gif,image/jpeg,image/png,image/webp';
+window.CSCCamera={
+  pick(onFile,fallbackInput){
+    const phone=/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&matchMedia('(pointer:coarse)').matches);
+    if(phone||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ fallbackInput.click(); return; }
+    const box=document.createElement('div');
+    box.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px';
+    box.innerHTML='<video autoplay playsinline muted style="max-width:100%;max-height:70vh;border-radius:10px;background:#000"></video><div><button type="button" class="btn btn-marigold me-2" data-a="snap">Take photo</button><button type="button" class="btn btn-outline-soft" style="background:#fff" data-a="close">Close</button></div>';
+    document.body.appendChild(box);
+    const v=box.querySelector('video'); let stream=null;
+    const stop=()=>{ try{stream&&stream.getTracks().forEach(t=>t.stop());}catch{} box.remove(); };
+    box.querySelector('[data-a=close]').onclick=stop;
+    box.querySelector('[data-a=snap]').onclick=()=>{
+      if(!v.videoWidth) return;
+      const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0);
+      c.toBlob(bl=>{ stop(); if(bl) onFile(new File([bl],'camera.jpg',{type:'image/jpeg'})); },'image/jpeg',.95);
+    };
+    navigator.mediaDevices.getUserMedia({video:{width:{ideal:1920},height:{ideal:1080}},audio:false})
+      .then(s=>{ stream=s; v.srcObject=s; })
+      .catch(()=>{ stop(); toast('Camera not available. Choose a file instead.','info'); fallbackInput.click(); });
+  }
+};
+[['cutter','cutterDrop','cutterInput'],['fbFront','fbFrontDrop','fbFrontInput'],['fbBack','fbBackDrop','fbBackInput'],['resize','resizeDrop','resizeInput'],['bg','bgDrop','bgInput'],['it','itDrop','itInput'],['bulk','bulkDrop','bulkInput'],['i2p','i2pDrop','i2pInput'],['pp','ppDrop','ppInput'],['grid','gridDrop','gridInput'],['pc','pcDrop','pcInput']].forEach(([k,dropId,inId])=>{
+  const drop=$(dropId), input=$(inId); if(!drop||!input||$('cf-'+k+'-cam')) return;
+  input.removeAttribute('capture');
+  if(!/pdf/.test(input.accept)&&!/png,image\/jpeg,image\/webp$/.test(input.accept)) input.accept=FILE_ACCEPT;
+  const camIn=document.createElement('input'); camIn.type='file'; camIn.accept='image/*'; camIn.setAttribute('capture','environment'); camIn.style.display='none';
+  const row=document.createElement('div'); row.className='d-flex gap-2 mt-2 mb-3';
+  row.innerHTML=`<button type="button" class="btn btn-marigold btn-sm flex-fill" id="cf-${k}-cam"><i class="bi bi-camera-fill"></i> Camera</button><button type="button" class="btn btn-teal btn-sm flex-fill" id="cf-${k}-file"><i class="bi bi-folder2-open"></i> File / Gallery</button>`;
+  row.appendChild(camIn); drop.insertAdjacentElement('afterend',row);
+  const give=f=>{ const d=new DataTransfer(); if(input.multiple) [...(input.files||[])].forEach(x=>d.items.add(x)); d.items.add(f); input.files=d.files; input.dispatchEvent(new Event('change',{bubbles:true})); };
+  row.querySelector('#cf-'+k+'-file').onclick=e=>{ e.stopPropagation(); input.click(); };
+  row.querySelector('#cf-'+k+'-cam').onclick=e=>{ e.stopPropagation(); CSCCamera.pick(give,camIn); };
+  camIn.onchange=()=>{ if(camIn.files&&camIn.files[0]) give(camIn.files[0]); camIn.value=''; };
 });
 })();
 
@@ -185,7 +213,7 @@ function mount(box,id){
   const wrap=box.lastElementChild, out=document.getElementById(id), second=wrap.querySelector('.second');
   const price=p=>second.checked?Math.round(p.price*(100-CSCPlans.get().discount)/100):p.price;
   const draw=()=>{out.innerHTML='';wrap.querySelector('.btns').innerHTML=CSCPlans.ids().filter(i=>!CSCPlans.get()[i].hidden).map(i=>{const p=CSCPlans.get()[i];return `<button type="button" class="btn btn-outline-soft btn-sm flex-fill" data-plan="${i}">${String(p.name).replace(/[<>&"]/g,'')}<br>₹${price(p)} / ${CSCPlans.label(p)}</button>`}).join('');};
-  second.onchange=draw; draw(); CSCPlans.refresh(firebase.database()).then(draw);
+  second.onchange=draw; draw(); try{ CSCPlans.refresh(firebase.database()).then(draw,()=>{}); }catch(e){ console.warn(e); }
   wrap.addEventListener('click',e=>{
     const b=e.target.closest('[data-plan]'); if(!b) return;
     const p=CSCPlans.get()[b.dataset.plan], amt=price(p), plan=p.name+(second.checked?' (2nd device)':'');
