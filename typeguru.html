@@ -33,7 +33,12 @@ button:hover{border-color:var(--acc)}:focus-visible{outline:3px solid var(--hi);
  #text{font-size:1.7rem;padding:18px 22px}textarea{font-size:1.4rem}
  #kb .k{max-width:64px;padding:12px 0;font-size:1.15rem}#kb .k.sp{max-width:380px}
 }
-</style></head><body><main>
+</style></head><body><div id="lock" style="position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto;padding:20px">
+<form id="lf" class="card" style="max-width:360px;margin:12vh auto"><h2>TypeGuru Login</h2>
+<p><input id="le" type="email" placeholder="Email" required style="width:100%;font:inherit;padding:10px"></p>
+<p><input id="lp" type="password" placeholder="Password" required style="width:100%;font:inherit;padding:10px"></p>
+<div class="row"><button class="on">Login</button><button type="button" id="lr">Forgot password</button></div><p id="lm" role="status"></p></form></div>
+<main>
 <h1>TypeGuru ⌨️</h1>
 <div class="row" id="nav"><button data-m="course" class="on">45-day course</button><button data-m="lesson">Lessons</button><button data-m="test">Speed test</button><button data-m="weak">Weak words</button><button data-m="game">Game</button><button data-m="report">My progress</button></div>
 <div class="row" id="opts"><select id="lang" aria-label="Language"><option value="en">English</option><option value="hi">हिन्दी (InScript)</option></select><select id="lesson" aria-label="Lesson"></select><select id="mins" aria-label="Time"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select><button id="restart">Restart</button></div>
@@ -198,22 +203,4 @@ function report(){
   $('clear').onclick=e=>{if(e.target.textContent!=='Tap again to clear'){e.target.textContent='Tap again to clear';return;}store={hist:[],words:{},keys:{}};save();report();};
 }
 $('nav').onclick=e=>{
-  const m=e.target.dataset.m;if(!m)return;mode=m;stop();clearInterval(timer);
-  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b===e.target));
-  $('practice').hidden=m==='game'||m==='report';$('game').hidden=m!=='game';$('report').hidden=m!=='report';$('opts').hidden=m==='report';
-  $('restart').hidden=m==='game';
-  if(m==='report')report();else reset();
-  if(m==='game'){$('lesson').hidden=$('mins').hidden=true;}
-};
-$('lang').onchange=()=>{fill();stop();reset();if(mode==='game')$('lesson').hidden=$('mins').hidden=true;};
-$('lesson').onchange=$('mins').onchange=$('restart').onclick=()=>{reset();$('inp').focus();};
-fill();reset();
-/* typing works even if the box was not clicked first */
-const box=()=>$(mode==='game'?'gin':'inp');
-document.addEventListener('keydown',e=>{
-  if(mode==='report'||e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1||/TEXTAREA|SELECT|INPUT/.test(e.target.tagName)||(e.target.tagName==='BUTTON'&&e.key===' ')||box().disabled)return;
-  box().focus();hindiKey(e);
-});
-$('text').onclick=()=>$('inp').focus();
-$('inp').focus();
-</script></body></html>
+  const 
