@@ -12,11 +12,11 @@ side.lastElementChild.onclick=()=>goToTool('passpro');
 document.querySelector('.content').insertAdjacentHTML('beforeend',`<section class="tool-section" id="tool-passpro"><div class="tool-header"><h2>Passport Photo Pro</h2></div><div class="panel">
 ${btn('ppCam','Camera')}${btn('ppFileBtn','File / Gallery','teal')}
 <input type="file" id="ppFile" accept="image/*" hidden><input type="file" id="ppCamIn" accept="image/*" capture="environment" hidden>
-<label class="form-label d-block">Size</label><select class="form-select mb-2" id="ppSize">${Object.keys(SIZES).map(k=>`<option>${k}</option>`).join('')}</select>
+<label class="form-label d-block">Size</label><select class="form-select mb-2" id="ppDim">${Object.keys(SIZES).map(k=>`<option>${k}</option>`).join('')}</select>
 <label class="form-label">Background</label><select class="form-select mb-2" id="ppBg"><option value="#ffffff">White</option><option value="#9cc9f5">Light blue</option><option value="#1d4ed8">Blue</option><option value="#c81e1e">Red</option></select>
 ${btn('ppAuto','Auto: change background and centre face')}<div id="ppStat" class="small-note mb-2"></div>
 ${range('ppZoom','Zoom',50,250,100)}${range('ppX','Left / Right',-100,100,0)}${range('ppY','Up / Down',-100,100,0)}${btn('ppEnh','Auto Enhance')}${btn('ppEnhOff','Original colours','teal')}
-${range('ppBright','Brightness',60,160,100)}${range('ppCon','Contrast',60,160,100)}${range('ppSat','Saturation',0,180,100)}${range('ppWarm','Warm / Cool',-40,40,0)}${range('ppSharp','Sharpness',0,100,0)}
+${range('ppBri','Brightness',60,160,100)}${range('ppCon','Contrast',60,160,100)}${range('ppSatu','Saturation',0,180,100)}${range('ppWarm','Warm / Cool',-40,40,0)}${range('ppSharp','Sharpness',0,100,0)}
 <canvas id="ppPrev" style="width:160px;border:1px solid var(--line)" width="0" height="0"></canvas>
 <label class="form-label d-block mt-2">Paper</label><select class="form-select mb-2" id="ppPaper"><option value="a4">A4</option><option value="4x6">4 × 6 inch photo paper</option></select>
 <div>${[4,6,8,12,16,30,0].map(n=>btn('',n?n+' Photo':'Full page','teal',`data-n="${n}"`)).join('')}</div>
@@ -26,7 +26,7 @@ ${range('ppBright','Brightness',60,160,100)}${range('ppCon','Contrast',60,160,10
 let base=null;
 function draw(){
   sheet=null; $('ppSheet').width=0; if(!src) return;
-  const [mw,mh]=SIZES[$('ppSize').value], W=px(mw), H=px(mh), im=cut||src;
+  const [mw,mh]=SIZES[$('ppDim').value], W=px(mw), H=px(mh), im=cut||src;
   photo.width=W; photo.height=H;
   const g=photo.getContext('2d'); g.fillStyle=$('ppBg').value; g.fillRect(0,0,W,H);
   let k=Math.max(W/im.width,H/im.height), cx=im.width/2, top=(im.height-H/k)/2;
@@ -54,7 +54,7 @@ function enhance(l,W,H){
       gam=Math.max(0.7,Math.min(1.1,Math.log(0.5)/Math.log(med)));
     }
   }
-  const br=$('ppBright').value/100, con=$('ppCon').value/100, sat=$('ppSat').value/100, warm=+$('ppWarm').value;
+  const br=$('ppBri').value/100, con=$('ppCon').value/100, sat=$('ppSatu').value/100, warm=+$('ppWarm').value;
   const lut=[0,1,2].map(c=>Uint8ClampedArray.from({length:256},(_,v)=>{
     let x=Math.pow(Math.max(0,Math.min(1,(v-lo[c])*mul[c]/255)),gam)*255*br;
     return (x-128)*con+128+(c===0?warm:c===2?-warm:0);
@@ -71,7 +71,7 @@ function enhance(l,W,H){
   }
   l.putImageData(img,0,0);
 }
-function resetLook(on){ auto=on; $('ppBright').value=$('ppCon').value=$('ppSat').value=100; $('ppWarm').value=0; $('ppSharp').value=on?30:0; draw(); }
+function resetLook(on){ auto=on; $('ppBri').value=$('ppCon').value=$('ppSatu').value=100; $('ppWarm').value=0; $('ppSharp').value=on?30:0; draw(); }
 $('ppEnh').onclick=()=>src?resetLook(true):toast('Add a photo first','error');
 $('ppEnhOff').onclick=()=>resetLook(false);
 function findHead(c){
@@ -109,13 +109,13 @@ $('ppAuto').onclick=async()=>{
   }catch(e){ console.error(e); $('ppStat').textContent='AI failed. Adjust manually with Zoom.'; }
   finally{ b.disabled=false; }
 };
-['ppSize','ppBg','ppZoom','ppX','ppY','ppBright','ppCon','ppSat','ppWarm','ppSharp'].forEach(i=>$(i).oninput=draw);
+['ppDim','ppBg','ppZoom','ppX','ppY','ppBri','ppCon','ppSatu','ppWarm','ppSharp'].forEach(i=>$(i).oninput=draw);
 $('ppPaper').onchange=()=>{sheet=null;$('ppSheet').width=0;};
 
 const paper=()=>$('ppPaper').value==='a4'?[210,297]:[152.4,101.6];
 document.querySelectorAll('#tool-passpro [data-n]').forEach(b=>b.onclick=()=>{
   if(!src) return toast('Add a photo first','error');
-  const [mw,mh]=SIZES[$('ppSize').value], [PW,PH]=paper(), gap=2, m=4;
+  const [mw,mh]=SIZES[$('ppDim').value], [PW,PH]=paper(), gap=2, m=4;
   const cols=Math.floor((PW-2*m+gap)/(mw+gap)), rows=Math.floor((PH-2*m+gap)/(mh+gap)), most=cols*rows;
   const want=+b.dataset.n||most, n=Math.min(want,most);
   if(want>most) toast(`Not enough room on this paper`,'info');
