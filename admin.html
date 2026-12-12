@@ -1,191 +1,118 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CSC Suite — Firebase Admin</title>
-<script src="./firebase-config.js"></script>
-<script src="./plans.js"></script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CSC Suite Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f1f4fb;color:#172033}[hidden]{display:none!important}
+input,select,button{width:100%;padding:11px;margin:5px 0;border-radius:10px;border:1px solid #d6deea;font:inherit;background:#fff;color:inherit}
+button{background:#4f46e5;border:0;color:#fff;font-weight:600;cursor:pointer}.red{background:#dc2626}.green{background:#059669}.grey{background:#475569}
+#login{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#1e1b4b,#4f46e5)}
+.card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 8px 30px #1e1b4b1a;margin-bottom:16px}#login .card{width:100%;max-width:360px}
+header{background:#1e1b4b;color:#fff;padding:14px 16px;position:sticky;top:0}nav{display:flex;gap:6px;overflow-x:auto}nav button{width:auto;white-space:nowrap;background:#ffffff1f}nav button.on{background:#f59e0b}
+main{max-width:960px;margin:auto;padding:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{color:#fff;border-radius:14px;padding:16px;background:linear-gradient(135deg,#4f46e5,#7c3aed)}.stat b{display:block;font-size:26px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px;border-bottom:1px solid #e5e7eb;text-align:left;white-space:nowrap}tbody tr{cursor:pointer}
+summary{font-weight:700;cursor:pointer}label{font-size:14px}label input[type=checkbox]{width:auto;margin-right:6px}
+#out{position:fixed;left:12px;right:12px;bottom:12px;background:#0f172a;color:#fff;padding:12px;border-radius:10px;white-space:pre-wrap;z-index:9}
+</style></head><body>
+<div id="login"><form class="card" id="loginForm"><h2>🔐 CSC Suite Admin</h2><input id="user" placeholder="Username" autocapitalize="none" required><input id="pass" type="password" placeholder="Password" required><button>Sign in</button></form></div>
+<div id="app" hidden>
+<header><h3>CSC Suite Admin</h3><nav><button data-t="home" class="on">Dashboard</button><button data-t="lic">Licenses</button><button data-t="plans">Plans</button><button data-t="jobs">Vacancies</button><button data-t="acc">Account</button><button id="logout">Logout</button></nav></header>
+<main>
+<section id="home"><div class="grid" id="stats"></div><div class="card scroll" style="margin-top:16px"><input id="search" placeholder="Search email or license ID"><table><thead><tr><th>Email</th><th>License</th><th>Plan</th><th>Expiry</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="lic" hidden><div class="card"><h3>Create / Renew License</h3><input id="uid" placeholder="Customer Firebase UID"><input id="email" type="email" placeholder="Customer email"><input id="licenseId" placeholder="License ID, e.g. CSC-2026-001"><select id="plan"></select><input id="days" type="number" min="1" placeholder="Days (custom plan only)"><input id="parentUid" placeholder="Second device: UID of first account (else blank)"><button id="save" class="green">Save License</button></div>
+<div class="card"><h3>Manage License</h3><input id="mUid" placeholder="Customer UID (or tap a row on Dashboard)"><div class="grid"><button data-a="reset" class="grey">Reset Device</button><button data-a="block" class="red">Block</button><button data-a="unblock" class="green">Unblock</button></div></div></section>
+<section id="plans" hidden><button id="addPlan">＋ Add New Plan</button><div id="planBox"></div><div class="card"><label>Second device discount %<input id="disc" type="number" min="0" max="90"></label><button id="planSave" class="green">Save All Plans</button></div></section>
+<section id="jobs" hidden><div class="card"><h3>Add a Vacancy</h3><input id="jT" placeholder="Title"><input id="jU" placeholder="Apply link (https://...)"><label>Last date<input id="jL" type="date"></label><button id="jAdd">Publish</button></div></section>
+<section id="acc" hidden><div class="card"><h3>Change Password</h3><input id="oldPass" type="password" placeholder="Current password"><input id="newPass" type="password" placeholder="New password (8+ characters)"><button id="chPass">Change Password</button></div></section>
+</main></div>
+<div id="out" hidden></div>
+<script src="./firebase-config.js"></script><script src="./plans.js"></script>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
-import { getDatabase, ref, get, set, update } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js";
+const V='https://www.gstatic.com/firebasejs/12.17.1/firebase-';
+const {initializeApp}=await import(V+'app.js');
+const A=await import(V+'auth.js');
+const {getDatabase,ref,get,set,update,onValue}=await import(V+'database.js');
+const cfg=window.CSC_FIREBASE_CONFIG, P=window.CSCPlans, $=id=>document.getElementById(id);
+// alag app + memory session: har baar password lagega
+const app=initializeApp(cfg,'admin'), auth=A.initializeAuth(app,{persistence:A.inMemoryPersistence}), db=getDatabase(app);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let timer, cat=P.merge(), lics={};
+const say=m=>{$('out').textContent=m;$('out').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('out').hidden=true,5000);};
+const run=fn=>async e=>{e?.preventDefault();try{await fn(e)}catch(x){console.error(x);say(/invalid-credential|wrong-password|user-not-found/.test(x.code)?'Wrong username or password.':/permission/i.test(x.message)?'Permission denied. Publish the new database rules and check the admins entry.':x.message)}};
+const ids=()=>Object.keys(cat).filter(i=>i!=='discount');
 
-const cfg=window.CSC_FIREBASE_CONFIG;
-const $=id=>document.getElementById(id);
-const out=m=>$("out").textContent=typeof m==='string'?m:JSON.stringify(m,null,2);
-
-if(!cfg?.apiKey||!cfg?.authDomain||!cfg?.databaseURL||!cfg?.projectId||!cfg?.appId){
-  throw new Error('CSC Firebase configuration missing. Check firebase-config.js.');
-}
-
-let app,auth,db;
-try{
-  app=initializeApp(cfg);
-  auth=getAuth(app);
-  db=getDatabase(app);
-}catch(e){
-  console.error(e); out('Firebase initialization failed:\n'+e.message);
-}
-
-function fail(e){
-  console.error(e);
-  const code=e?.code||'';
-  const msg=String(e?.message||e||'Unknown error');
-  if(code==='auth/invalid-credential'||code==='auth/invalid-login-credentials') return out('Wrong Admin email or password.');
-  if(code==='auth/user-not-found') return out('Admin user not found. Create this email in Firebase Authentication → Users.');
-  if(code==='auth/wrong-password') return out('Wrong Admin password.');
-  if(code==='auth/operation-not-allowed') return out('Email/Password sign-in is disabled. Enable it in Firebase Authentication → Sign-in method.');
-  if(code==='auth/api-key-not-valid'||/API key not valid|API_KEY_INVALID/i.test(msg)) return out('Firebase API key rejected. Check firebase-config.js and Firebase Project Settings → Your apps.');
-  if(code==='PERMISSION_DENIED'||/permission_denied|Permission denied/i.test(msg)) return out('Realtime Database permission denied. Add admins/'+(auth?.currentUser?.uid||'YOUR_UID')+' = true and publish database rules.');
-  out(msg);
-}
-
-async function requireAdmin(){
-  const u=auth.currentUser;
-  if(!u) throw new Error('Please sign in as Admin first.');
-  const snap=await get(ref(db,'admins/'+u.uid));
-  if(snap.val()!==true) throw new Error('This Firebase UID is not an admin. Add admins/'+u.uid+' = true in Realtime Database.');
-  return u;
-}
-
-async function login(){
-  try{
-    $("login").disabled=true; out('Signing in…');
-    let email=$("adminEmail").value.trim().toLowerCase(); if(email&&!email.includes("@")) email+="@"+cfg.authDomain;
-    const pass=$("adminPass").value;
-    if(!email||!pass) throw new Error('Enter Admin email and password.');
-    await signInWithEmailAndPassword(auth,email,pass);
-    const u=await requireAdmin();
-    $("adminStatus").textContent='ADMIN: '+u.email;
-    out('Admin signed in successfully.\nUID: '+u.uid);
-  }catch(e){fail(e)}finally{$("login").disabled=false}
-}
-
-async function saveLicense(){
-  try{
-    await requireAdmin();
-    const uid=$("uid").value.trim();
-    const email=$("email").value.trim();
-    const licenseId=$("licenseId").value.trim();
-    const plan=$("plan").value;
-    const parentUid=$("parentUid").value.trim();
-    if(!uid||!licenseId) throw new Error('Customer Firebase UID and License ID are required.');
-    const cat=window.CSCPlans.merge((await get(ref(db,'plans'))).val()), p=cat[plan];
-    const days=plan==='lifetime'?0:p?p.years*365:Number($("days").value||0);
-    if(plan!=='lifetime' && !(days>=1)) throw new Error('Enter valid license days.');
-    if(parentUid){
-      const first=(await get(ref(db,'licenses/'+parentUid))).val();
-      if(parentUid===uid||!first||first.status!=='active'||first.parentUid) throw new Error('Pehle device ka active license UID dalein.');
-      if(first.plan!==plan) throw new Error('Dusre device ka plan pehle jaisa hona chahiye: '+first.plan);
-    }
-    const amount=p?Math.round(p.price*(parentUid?(100-cat.discount)/100:1)):null;
-    const expiryAt=days?Date.now()+days*86400000:0;
-    await set(ref(db,'licenses/'+uid),{licenseId,email,plan,days,expiryAt,amount,parentUid:parentUid||null,status:'active',activeDeviceId:null,activatedAt:null,createdAt:Date.now(),updatedAt:Date.now()});
-    out('License saved.\nUID: '+uid+'\nLicense ID: '+licenseId+(amount!==null?'\nLene hain: ₹'+amount:'')+'\nExpiry: '+(expiryAt?new Date(expiryAt).toLocaleDateString('en-IN'):'Lifetime'));
-  }catch(e){fail(e)}
-}
-
-async function manage(action){
-  try{
-    await requireAdmin();
-    const uid=$("manageUid").value.trim();
-    if(!uid) throw new Error('Enter Customer UID.');
-    const r=ref(db,'licenses/'+uid);
-    if(action==='load'){
-      const s=await get(r); out(s.exists()?s.val():'No license found for this UID.'); return;
-    }
-    if(action==='reset') await update(r,{activeDeviceId:null,activatedAt:null,updatedAt:Date.now()});
-    if(action==='block') await update(r,{status:'blocked',updatedAt:Date.now()});
-    if(action==='unblock') await update(r,{status:'active',updatedAt:Date.now()});
-    out(action.toUpperCase()+' completed for '+uid);
-  }catch(e){fail(e)}
-}
-
-function drawPlans(d){
-  const {F,IDS}=window.CSCPlans;
-  $('disc').value=d.discount;
-  $('planBox').innerHTML=IDS.map(i=>`<fieldset data-p="${i}"><legend>${i.toUpperCase()}</legend><div class="grid"><label>Naam<input class="pn"></label><label>Daam ₹<input class="pp" type="number" min="1"></label><label>Saal<input class="py" type="number" min="1"></label></div><div class="grid">${Object.entries(F).map(([k,v])=>`<label><input type="checkbox" style="width:auto" value="${k}" ${d[i].features[k]?'checked':''}> ${v}</label>`).join('')}</div></fieldset>`).join('');
-  IDS.forEach(i=>{const q=c=>document.querySelector(`[data-p="${i}"] ${c}`);q('.pn').value=d[i].name;q('.pp').value=d[i].price;q('.py').value=d[i].years;});
-}
-async function savePlans(){
-  try{
-    await requireAdmin();
-    const d={discount:Number($('disc').value)};
-    if(!(d.discount>=0&&d.discount<=90)) throw new Error('Chhoot 0 se 90 % rakhein.');
-    for(const el of document.querySelectorAll('[data-p]')){
-      const p={name:el.querySelector('.pn').value.trim(),price:Number(el.querySelector('.pp').value),years:Number(el.querySelector('.py').value),features:Object.fromEntries([...el.querySelectorAll(':checked')].map(c=>[c.value,true]))};
-      if(!p.name||!(p.price>0)||!(p.years>0)||!Object.keys(p.features).length) throw new Error('Har plan me naam, daam, saal aur kam se kam 1 tool chahiye.');
-      d[el.dataset.p]=p;
-    }
-    await set(ref(db,'plans'),d); out('Plans save ho gaye.');
-  }catch(e){fail(e)}
-}
-
-async function changePass(){
-  try{
-    const u=await requireAdmin(), old=$('adminPass').value, nw=$('newPass').value;
-    if(!old||nw.length<8) throw new Error('Upar purana password aur yahan kam se kam 8 akshar ka naya password dalein.');
-    await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,old));
-    await updatePassword(u,nw); $('adminPass').value=$('newPass').value=''; out('Password badal gaya.');
-  }catch(e){fail(e)}
-}
-
-window.addEventListener('DOMContentLoaded',()=>{
-  $('chPass').addEventListener('click',changePass);
-  drawPlans(window.CSCPlans.merge());
-  $('planSave').addEventListener('click',savePlans);
-  $("login").addEventListener('click',login);
-  $("logout").addEventListener('click',async()=>{try{await signOut(auth);out('Signed out.');$("adminStatus").textContent='Not signed in';}catch(e){fail(e)}});
-  $("save").addEventListener('click',saveLicense);
-  $("load").addEventListener('click',()=>manage('load'));
-  $("reset").addEventListener('click',()=>manage('reset'));
-  $("block").addEventListener('click',()=>manage('block'));
-  $("unblock").addEventListener('click',()=>manage('unblock'));
-  onAuthStateChanged(auth,u=>{
-    $("adminStatus").textContent=u?'SIGNED IN: '+u.email:'Not signed in';
-    if(u) get(ref(db,'plans')).then(x=>drawPlans(window.CSCPlans.merge(x.val()))).catch(fail);
-  });
+$('loginForm').onsubmit=run(async()=>{
+  let u=$('user').value.trim().toLowerCase(); if(!u.includes('@')) u+='@'+cfg.authDomain;
+  const c=await A.signInWithEmailAndPassword(auth,u,$('pass').value);
+  if((await get(ref(db,'admins/'+c.user.uid))).val()!==true){await A.signOut(auth);throw new Error('This account is not an admin.');}
+  $('pass').value=''; $('login').hidden=true; $('app').hidden=false;
+  onValue(ref(db,'licenses'),s=>{lics=s.val()||{};drawLics()},e=>say('Customer list: publish the new database rules.'));
+  cat=P.merge((await get(ref(db,'plans'))).val()); drawPlans();
+});
+$('logout').onclick=()=>A.signOut(auth).then(()=>location.reload());
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==b.dataset.t);
+  document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b));
 });
 
-// New job entry
-document.body.insertAdjacentHTML('beforeend','<h3>Nayi Bharti jodein</h3><input id="jT" placeholder="Bharti ka naam"> <input id="jU" placeholder="Apply page link (https://...)"> <label>Last date <input id="jL" type="date"></label> <button id="jAdd">Publish</button>');
-$('jAdd').onclick=async()=>{
-  try{
-    await requireAdmin();
-    const title=$('jT').value.trim(), url=$('jU').value.trim();
-    if(!title||!url.startsWith('https://')) throw new Error('Naam aur https:// wala link bharein.');
-    await set(ref(db,'jobs/j'+Date.now()),{title,url,last:$('jL').value,added:Date.now()});
-    $('jT').value=$('jU').value=$('jL').value=''; out('Bharti publish ho gayi.');
-  }catch(e){fail(e)}
-};
-</script>
-<style>
-*{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#eef2f7;color:#172033;margin:0;padding:24px}.card{max-width:900px;margin:auto;background:#fff;padding:26px;border-radius:20px;box-shadow:0 20px 60px #0f172a18;border:1px solid #e2e8f0}h1{margin-top:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #d6deea;background:#fff;color:#172033;box-sizing:border-box}button{background:#2563eb;color:#fff;border:0;cursor:pointer;font-weight:700}button:disabled{opacity:.6;cursor:not-allowed}.danger{background:#dc2626}.green{background:#059669}.secondary{background:#475569}.muted{color:#64748b;font-size:13px}.status{padding:11px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;margin:12px 0}.out{white-space:pre-wrap;background:#0f172a;color:#dbeafe;padding:15px;border-radius:10px;margin-top:15px;min-height:80px}.note{background:#eff6ff;padding:13px;border-radius:12px;font-size:13px;line-height:1.55;border:1px solid #bfdbfe}hr{border:0;border-top:1px solid #e5e7eb;margin:22px 0}@media(max-width:650px){.grid{grid-template-columns:1fr}body{padding:12px}.card{padding:18px}}
-</style>
-</head>
-<body>
-<div class="card">
-<h1>CSC Suite — Firebase Admin</h1>
-<div class="note"><b>Firebase Spark compatible.</b> This panel uses Firebase Authentication + Realtime Database. First create the Admin user in Authentication → Users, then add <b>admins/YOUR_ADMIN_UID = true</b> in Realtime Database.</div>
-<div class="status" id="adminStatus">Not signed in</div>
-<div class="grid"><input id="adminEmail" type="text" autocapitalize="none" placeholder="Username (admin)" autocomplete="username"><input id="adminPass" type="password" placeholder="Admin password" autocomplete="current-password"></div>
-<div class="grid"><button id="login">Admin Login</button><button id="logout" class="secondary">Logout</button></div>
-<div class="grid"><input id="newPass" type="password" placeholder="Naya password" autocomplete="new-password"><button id="chPass" class="secondary">Password badlein</button></div>
-<hr>
-<input id="uid" placeholder="Customer Firebase UID"><input id="email" type="email" placeholder="Customer email">
-<input id="licenseId" placeholder="License ID e.g. CSC-2026-001">
-<div class="grid"><select id="plan"><option value="basic">Basic</option><option value="standard">Standard</option><option value="pro">Pro</option><option value="lifetime">Lifetime</option><option value="custom">Custom Days</option></select><input id="days" type="number" min="1" value="30" placeholder="Days"></div>
-<input id="parentUid" placeholder="Dusra device? Pehle device wale account ka UID (warna khali chhodein)">
-<button id="save" class="green">Create / Update License</button>
-<hr>
-<input id="manageUid" placeholder="Customer UID for management">
-<div class="grid"><button id="load" class="secondary">View License</button><button id="reset" class="secondary">Reset Device</button></div>
-<div class="grid"><button id="block" class="danger">Block License</button><button id="unblock" class="green">Unblock License</button></div>
-<div id="out" class="out">Ready.</div>
-<hr><h3>Plan Edit karein</h3>
-<div id="planBox"></div><label>Dusre device par chhoot % <input id="disc" type="number" min="0" max="90"></label><button id="planSave" class="green">Plans Save</button>
-<p class="muted">Developer contact: +91 93238 838</p>
-</div>
-</body>
-</html>
+const state=l=>l.status!=='active'?'Blocked':l.expiryAt&&Date.now()>l.expiryAt?'Expired':'Active';
+function drawLics(){
+  const all=Object.entries(lics), q=$('search').value.toLowerCase();
+  const count=s=>all.filter(([,l])=>state(l)===s).length;
+  $('stats').innerHTML=[['Customers',all.length],['Active',count('Active')],['Expired / Blocked',count('Expired')+count('Blocked')],['Sales recorded','₹'+all.reduce((n,[,l])=>n+(l.amount||0),0)]].map(([t,v])=>`<div class="stat">${t}<b>${v}</b></div>`).join('');
+  $('rows').innerHTML=all.filter(([,l])=>(l.email+' '+l.licenseId).toLowerCase().includes(q)).map(([id,l])=>`<tr data-id="${esc(id)}"><td>${esc(l.email)}</td><td>${esc(l.licenseId)}</td><td>${esc(cat[l.plan]?.name||l.plan)}</td><td>${l.expiryAt?new Date(l.expiryAt).toLocaleDateString('en-IN'):'Lifetime'}</td><td>${state(l)}</td></tr>`).join('')||'<tr><td colspan="5">No licenses found.</td></tr>';
+}
+$('search').oninput=drawLics;
+$('rows').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;if(!id)return;const l=lics[id];$('mUid').value=$('uid').value=id;$('email').value=l.email;$('licenseId').value=l.licenseId;$('plan').value=l.plan;$('parentUid').value=l.parentUid||'';document.querySelector('[data-t=lic]').click();};
+
+function drawPlans(){
+  const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.dataset.p));
+  $('disc').value=cat.discount;
+  $('planBox').innerHTML=ids().map(i=>{const p=cat[i];return `<details class="card" data-p="${esc(i)}" ${open.has(i)?'open':''}><summary>${esc(p.name)} — ₹${p.price} / ${P.label(p)}</summary><div class="grid"><label>Name<input class="pn" value="${esc(p.name)}"></label><label>Price ₹<input class="pp" type="number" min="1" value="${p.price}"></label><label>Duration<input class="pc" type="number" min="1" value="${p.n}"></label><label>Type<select class="pu"><option value="month">Monthly</option><option value="year" ${p.unit==='year'?'selected':''}>Yearly</option></select></label></div><label><input type="checkbox" class="ph" ${p.hidden?'checked':''}>Hide from sale</label><h4>Tools</h4><div class="grid">${Object.entries(P.F).map(([k,v])=>`<label><input type="checkbox" class="pf" value="${k}" ${p.features[k]?'checked':''}>${v}</label>`).join('')}</div></details>`}).join('');
+  const sel=$('plan').value;
+  $('plan').innerHTML=ids().map(i=>`<option value="${esc(i)}">${esc(cat[i].name)} (${P.label(cat[i])})</option>`).join('')+'<option value="lifetime">Lifetime</option><option value="custom">Custom days</option>';
+  if(sel) $('plan').value=sel;
+}
+function readPlans(){
+  cat.discount=Number($('disc').value);
+  document.querySelectorAll('details[data-p]').forEach(el=>{const q=c=>el.querySelector(c);
+    cat[el.dataset.p]={name:q('.pn').value.trim(),price:Number(q('.pp').value),n:Number(q('.pc').value),unit:q('.pu').value,hidden:q('.ph').checked,features:Object.fromEntries([...el.querySelectorAll('.pf:checked')].map(c=>[c.value,true]))};});
+}
+$('addPlan').onclick=()=>{readPlans();const id='plan'+Date.now();cat[id]={name:'New Plan',price:100,n:1,unit:'month',features:{}};drawPlans();const d=document.querySelector(`[data-p="${id}"]`);d.open=true;d.scrollIntoView();say('Fill in the details, select tools, then tap Save All Plans.');};
+$('planSave').onclick=run(async()=>{
+  readPlans();
+  if(!(cat.discount>=0&&cat.discount<=90)) throw new Error('Discount must be 0 to 90%.');
+  for(const i of ids()){const p=cat[i];if(!p.name||!(p.price>0)||!Number.isInteger(p.n)||p.n<1||!Object.keys(p.features).length) throw new Error((p.name||'Plan')+': enter name, price, duration and at least one tool.');}
+  await set(ref(db,'plans'),cat); drawPlans(); say('Plans saved.');
+});
+
+$('save').onclick=run(async()=>{
+  const v=id=>$(id).value.trim(), uid=v('uid'), plan=v('plan'), parent=v('parentUid'), p=cat[plan];
+  if(!uid||!v('licenseId')||!v('email')) throw new Error('UID, email and License ID are required.');
+  const days=plan==='lifetime'?0:p?P.days(p):Number(v('days'));
+  if(plan!=='lifetime'&&!(days>=1)) throw new Error('Enter valid days.');
+  if(parent){const f=lics[parent];if(parent===uid||!f||state(f)!=='Active'||f.parentUid||f.plan!==plan) throw new Error('First device must have an active license on the same plan.');}
+  if(lics[uid]&&!confirm('This customer already has a license. Replace it?')) return;
+  const amount=p?Math.round(p.price*(parent?(100-cat.discount)/100:1)):null;
+  await set(ref(db,'licenses/'+uid),{licenseId:v('licenseId'),email:v('email'),plan,days,expiryAt:days?Date.now()+days*86400000:0,amount,parentUid:parent||null,status:'active',createdAt:Date.now(),updatedAt:Date.now()});
+  say('License saved.'+(amount!==null?' Collect ₹'+amount:''));
+});
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=run(async()=>{
+  const id=$('mUid').value.trim(), a=b.dataset.a;
+  if(!lics[id]) throw new Error('No license found for this UID.');
+  if(!confirm(b.textContent+' for '+lics[id].email+'?')) return;
+  await update(ref(db,'licenses/'+id),{...(a==='reset'?{activeDeviceId:null,activatedAt:null}:{status:a==='block'?'blocked':'active'}),updatedAt:Date.now()});
+  say('Done.');
+}));
+$('jAdd').onclick=run(async()=>{
+  const title=$('jT').value.trim(), url=$('jU').value.trim();
+  if(!title||!url.startsWith('https://')) throw new Error('Enter a title and an https:// link.');
+  await set(ref(db,'jobs/j'+Date.now()),{title,url,last:$('jL').value,added:Date.now()});
+  $('jT').value=$('jU').value=$('jL').value=''; say('Vacancy published.');
+});
+$('chPass').onclick=run(async()=>{
+  const u=auth.currentUser, nw=$('newPass').value;
+  if(nw.length<8) throw new Error('New password needs 8+ characters.');
+  await A.reauthenticateWithCredential(u,A.EmailAuthProvider.credential(u.email,$('oldPass').value));
+  await A.updatePassword(u,nw); $('oldPass').value=$('newPass').value=''; say('Password changed.');
+});
+</script></body></html>

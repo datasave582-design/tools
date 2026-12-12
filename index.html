@@ -443,8 +443,9 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
     if(!snap.exists()) throw new Error('License record not found. Contact Developer: +91 93238 838');
     const lic=snap.val();
     if(lic.status==='blocked') throw new Error('This license is blocked. Contact Developer: +91 93238 838');
-    if(lic.plan!=='lifetime' && Number(lic.expiryAt||0)>0 && Date.now()>Number(lic.expiryAt)) throw new Error('License expired. Contact Developer: +91 93238 838');
+    if(lic.plan!=='lifetime' && Number(lic.expiryAt||0)>0 && Date.now()+off>Number(lic.expiryAt)) throw new Error('License expired. Contact Developer: +91 93238 838');
     const dev=deviceId();
+    const off=(await db.ref('.info/serverTimeOffset').once('value')).val()||0;
     if(lic.activeDeviceId && lic.activeDeviceId!==dev){contact.style.display='block';throw new Error('This license is already activated on another PC.');}
     if(!lic.activeDeviceId){
       await ref.update({activeDeviceId:dev,activatedAt:Date.now()});
@@ -453,7 +454,20 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
     localStorage.setItem('csc_spark_license_id',lic.licenseId||'');
     await CSCPlans.apply(lic.plan,db);
     statusEl.textContent='License active: '+(lic.licenseId||'Licensed');
-    grant();
+    grant(); watch(ref,dev);
+  }
+  // block / expiry / device reset turant lagu ho
+  function watch(ref,dev){
+    let off=0, lic=null, done=false;
+    const check=()=>{
+      if(done||!lic&&lic!==false) return;
+      if(!lic||lic.status!=='active'||lic.activeDeviceId!==dev||(lic.plan!=='lifetime'&&Date.now()+off>lic.expiryAt)){
+        done=true; alert('Your license is no longer valid on this device.'); auth.signOut().finally(()=>location.reload());
+      }
+    };
+    db.ref('.info/serverTimeOffset').on('value',s=>{off=s.val()||0;check()});
+    ref.on('value',s=>{lic=s.val()||false;check()},()=>{lic=false;check()});
+    setInterval(check,60000);
   }
   async function loginAndActivate(){
     clearError(); contact.style.display='none';
@@ -511,11 +525,11 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
     </div>
 
     <div class="nav-group-label">Home</div>
-    <div class="nav-tool active" data-tool="home"><i class="bi bi-grid-1x2-fill"></i> Dashboard <span class="hi">/ होम</span></div>
-    <div class="nav-tool" data-tool="daily"><i class="bi bi-stars"></i> Daily Work Hub <span class="hi">/ रोज़ का काम</span></div>
+    <div class="nav-tool active" data-tool="home"><i class="bi bi-grid-1x2-fill"></i> Dashboard</div>
+    <div class="nav-tool" data-tool="daily"><i class="bi bi-stars"></i> Daily Work Hub</div>
 
     <div class="nav-group-label">Documents</div>
-    <div class="nav-tool" data-tool="cutter"><i class="bi bi-scissors"></i> Document Cutter <span class="hi">/ कटर</span></div>
+    <div class="nav-tool" data-tool="cutter"><i class="bi bi-scissors"></i> Document Cutter</div>
     <div class="nav-tool" data-tool="frontback"><i class="bi bi-file-earmark-richtext"></i> Front + Back A4</div>
 
     <div class="nav-group-label">Images</div>
@@ -550,7 +564,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
       <button class="icon-btn hb-btn" id="hbBtn"><i class="bi bi-list"></i></button>
       <div class="search-wrap">
         <i class="bi bi-search"></i>
-        <input type="text" id="toolSearch" placeholder="Search tools… (e.g. Card, 50 KB, 800x800, PDF Reducer) / खोजें">
+        <input type="text" id="toolSearch" placeholder="Search tools… (e.g. Card, 50 KB, 800x800, PDF Reducer)">
         <div class="search-results" id="searchResults"></div>
       </div>
       <button class="icon-btn" id="darkToggle" title="Toggle dark mode"><i class="bi bi-moon-stars-fill"></i></button>
@@ -560,7 +574,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
       <!-- ================= HOME / DASHBOARD ================= -->
       <section class="tool-section active" id="tool-home">
         <div class="tool-header">
-          <h2><i class="bi bi-grid-1x2-fill" style="color:var(--marigold)"></i> Welcome, Operator <span class="hi">/ स्वागत है</span></h2>
+          <h2><i class="bi bi-grid-1x2-fill" style="color:var(--marigold)"></i> Welcome, Operator</h2>
           <div class="subtitle">Everything a CSC / Jan Seva Kendra needs for documents, photos and PDFs — in one place.</div>
         </div>
 
@@ -569,14 +583,14 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
           <div>Your images and documents are processed locally in your browser whenever possible. Documents and ID files are never uploaded to any server by this app.</div>
         </div>
 
-        <div class="panel-title" style="margin-top:6px;"><i class="bi bi-lightning-charge-fill"></i> Quick CSC Tools <span class="hi">/ लोकप्रिय टूल्स</span></div>
+        <div class="panel-title" style="margin-top:6px;"><i class="bi bi-lightning-charge-fill"></i> Quick CSC Tools</div>
         <div class="row g-3 mb-2" id="quickToolsGrid"></div>
       </section>
 
       <!-- ================= DOCUMENT CUTTER ================= -->
       <section class="tool-section" id="tool-cutter">
         <div class="tool-header">
-          <h2><i class="bi bi-scissors" style="color:var(--marigold)"></i> Document Cutter <span class="hi">/ दस्तावेज़ कटर</span></h2>
+          <h2><i class="bi bi-scissors" style="color:var(--marigold)"></i> Document Cutter</h2>
           <div class="subtitle">ID Card · PAN · Voter ID · Ayushman · Driving Licence · Custom — auto or manual crop.</div>
         </div>
 
@@ -599,7 +613,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               <div class="panel-title"><i class="bi bi-upload"></i> Upload</div>
               <div class="drop-zone" id="cutterDrop">
                 <i class="bi bi-cloud-arrow-up"></i>
-                <p>Drag &amp; drop image/PDF or <strong>Choose File</strong><br><span class="small-note">फोटो अपलोड करें</span></p>
+                <p>Drag &amp; drop image/PDF or <strong>Choose File</strong><br><span class="small-note">Upload a photo</span></p>
                 <input type="file" id="cutterInput" accept="image/*,application/pdf,.pdf" hidden>
               </div>
 
@@ -611,8 +625,8 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
                 </div>
 
                 <div id="autoControls">
-                  <button type="button" class="btn btn-marigold btn-sm w-100 mb-2" id="pdfCardBtn">PDF se Front + Back kaatein</button>
-                  <div class="small-note mb-2">Card sahi na kate to Manual me box lagakar "Front set" / "Back set" dabayein. Agli baar wahi jagah se katega.</div>
+                  <button type="button" class="btn btn-marigold btn-sm w-100 mb-2" id="pdfCardBtn">Crop the front and back from the PDF</button>
+                  <div class="small-note mb-2">Card sahi na kate to Manual me box lagakar "Front set" / "Back set"The same area will be cropped next time.</div>
                   <button class="btn btn-teal btn-sm w-100 mb-2" id="autoDetectBtn"><i class="bi bi-magic"></i> Auto Detect &amp; Crop (One Click)</button>
                   <div class="small-note mb-2">Detects the document edges by contrast/border analysis, snaps to the selected document's aspect ratio and removes extra background automatically. Fine-tune manually if needed.</div>
                 </div>
@@ -1291,7 +1305,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
       <!-- ================= PDF EDITOR + OCR PRO ================= -->
       <section class="tool-section" id="tool-pdfpro">
         <div class="tool-header">
-          <h2><i class="bi bi-pencil-square" style="color:var(--marigold)"></i> PDF Editor + OCR Studio <span class="hi">/ PDF एडिट + OCR</span></h2>
+          <h2><i class="bi bi-pencil-square" style="color:var(--marigold)"></i> PDF Editor + OCR Studio</h2>
           <div class="subtitle">PDF upload → page preview → OCR text extraction → editable text → white-out/redaction → add text → image/PDF export.</div>
         </div>
         <div class="badge-privacy mb-3"><i class="bi bi-shield-lock-fill fs-5"></i><div>OCR and visual editing are performed in your browser. Visual edits are flattened into the exported PDF; the original PDF remains unchanged.</div></div>
@@ -1351,7 +1365,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
       <!-- ================= PHOTO PRINT & ENHANCE ================= -->
       <section class="tool-section" id="tool-photoprint">
         <div class="tool-header">
-          <h2><i class="bi bi-person-badge-fill" style="color:var(--marigold)"></i> Photo Print &amp; Enhance <span class="hi">/ फोटो साफ़ &amp; एन्हेंस</span></h2>
+          <h2><i class="bi bi-person-badge-fill" style="color:var(--marigold)"></i> Photo Print &amp; Enhance</h2>
           <div class="subtitle">Photoshop-style photo cleanup, brightness/contrast, sharpening, ID photo sizing, and printing.</div>
         </div>
         <div class="row g-3">
@@ -1361,22 +1375,22 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               <div class="drop-zone" id="ppDrop"><i class="bi bi-cloud-arrow-up"></i><p>Choose photo</p><input type="file" id="ppInput" accept="image/*" hidden capture="environment"></div>
 
               <div class="mt-3" id="ppControlsWrap">
-                <div class="panel-title"><i class="bi bi-magic"></i> Photo Cleanup &amp; Enhance (फोटो साफ़ करें)</div>
+                <div class="panel-title"><i class="bi bi-magic"></i> Photo Cleanup &amp; Enhance</div>
                 <div class="d-flex flex-wrap gap-2 mb-2">
                   <button class="btn btn-teal btn-sm flex-fill" id="ppAutoCleanBtn"><i class="bi bi-stars"></i> Auto Clean &amp; Enhance</button>
                   <button class="btn btn-outline-soft btn-sm flex-fill" id="ppResetEnhanceBtn"><i class="bi bi-arrow-repeat"></i> Reset Controls</button>
                 </div>
 
-                <label class="form-label">Brightness (चमक)</label>
+                <label class="form-label">Brightness</label>
                 <div class="range-row mb-2"><input type="range" class="form-range" id="ppBright" min="-100" max="100" value="0"><span class="val" id="ppBrightVal">0</span></div>
 
-                <label class="form-label">Contrast (कंट्रास्ट)</label>
+                <label class="form-label">Contrast</label>
                 <div class="range-row mb-2"><input type="range" class="form-range" id="ppContrast" min="-100" max="100" value="0"><span class="val" id="ppContrastVal">0</span></div>
 
-                <label class="form-label">Sharpen &amp; Clarity (फोटो साफ़/तेज़)</label>
+                <label class="form-label">Sharpen &amp; Clarity</label>
                 <div class="range-row mb-2"><input type="range" class="form-range" id="ppSharpen" min="0" max="100" value="0"><span class="val" id="ppSharpenVal">0</span></div>
 
-                <label class="form-label">Saturation (रंग गहरा)</label>
+                <label class="form-label">Saturation</label>
                 <div class="range-row mb-3"><input type="range" class="form-range" id="ppSat" min="-100" max="100" value="0"><span class="val" id="ppSatVal">0</span></div>
 
                 <div class="panel-title"><i class="bi bi-aspect-ratio"></i> Photo Size</div>
@@ -1725,19 +1739,19 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
       <!-- ================= LANGUAGE & TYPING STUDIO ================= -->
       <section class="tool-section" id="tool-language">
         <div class="tool-header">
-          <h2><i class="bi bi-translate" style="color:var(--marigold)"></i> Language &amp; Typing Studio <span class="hi">/ भाषा एवं टाइपिंग</span></h2>
+          <h2><i class="bi bi-translate" style="color:var(--marigold)"></i> Language &amp; Typing Studio</h2>
           <div class="subtitle">Hinglish → Hindi typing, Hindi ↔ English translation, voice typing and reusable text tools.</div>
         </div>
         <div class="row g-3">
           <div class="col-lg-7"><div class="panel">
             <div class="panel-title"><i class="bi bi-pencil-square"></i> Smart Typing</div>
             <div class="d-flex flex-wrap gap-2 mb-3">
-              <button class="btn btn-marigold btn-sm lang-mode active" data-mode="hinglish">Hinglish → हिन्दी</button>
-              <button class="btn btn-outline-soft btn-sm lang-mode" data-mode="enhi">English → हिन्दी</button>
-              <button class="btn btn-outline-soft btn-sm lang-mode" data-mode="hien">हिन्दी → English</button>
+              <button class="btn btn-marigold btn-sm lang-mode active" data-mode="hinglish">Roman Hindi → Hindi</button>
+              <button class="btn btn-outline-soft btn-sm lang-mode" data-mode="enhi">English → Hindi</button>
+              <button class="btn btn-outline-soft btn-sm lang-mode" data-mode="hien">Hindi → English</button>
             </div>
             <label class="form-label" id="langInputLabel">Type Hinglish here</label>
-            <textarea id="langInput" class="form-control" style="min-height:220px" placeholder="Example: mera naam rishabh hai. aap kaise ho?"></textarea>
+            <textarea id="langInput" class="form-control" style="min-height:220px" placeholder="Type here (for example: mera naam rishabh hai)"></textarea>
             <div class="d-flex flex-wrap gap-2 mt-3">
               <button class="btn btn-marigold btn-sm" id="langConvert"><i class="bi bi-magic"></i> Convert</button>
               <button class="btn btn-outline-soft btn-sm" id="langVoice"><i class="bi bi-mic"></i> Voice Typing</button>
@@ -1788,7 +1802,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
   let lib;
   async function engine(){
     for(const u of SRC){ if(lib) break; try{lib=await import(u)}catch(e){console.warn(u,e)} }
-    if(!lib) throw new Error('AI engine load nahi hua');
+    if(!lib) throw new Error('AI engine could not load');
     return lib.removeBackground;
   }
   // badi photo chhoti karo (phone/PC hang na ho); bhaari model fail ho to halka model
@@ -1824,7 +1838,8 @@ function toast(msg, type='success'){
   const color = type==='success' ? 'var(--teal)' : (type==='error' ? 'var(--vermilion)' : 'var(--marigold)');
   const el = document.createElement('div');
   el.style.cssText = `background:var(--card);border:1px solid var(--line);border-left:4px solid ${color};border-radius:10px;padding:10px 14px;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:10px;min-width:240px;max-width:340px;font-size:.85rem;color:var(--ink);animation:fadein .2s ease;`;
-  el.innerHTML = `<i class="bi ${icon}" style="color:${color};font-size:1.1rem;"></i><span>${msg}</span>`;
+  el.innerHTML = `<i class="bi ${icon}" style="color:${color};font-size:1.1rem;"></i><span></span>`;
+  el.querySelector('span').textContent=msg;
   document.getElementById('toastStack').appendChild(el);
   setTimeout(()=>{ el.style.transition='opacity .3s ease'; el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, 3200);
 }
@@ -1936,37 +1951,37 @@ document.getElementById('sidebarBackdrop').addEventListener('click', ()=>{
 
 /* ---------- Quick Tools Home Grid ---------- */
 const QUICK_TOOLS = [
-  {icon:'bi-scissors', title:'National ID Cutter', hi:'आईडी कटर', tool:'cutter', setup:()=>document.getElementById('docType').value='idcard'},
-  {icon:'bi-scissors', title:'PAN Cutter', hi:'पैन कटर', tool:'cutter', setup:()=>document.getElementById('docType').value='pan'},
-  {icon:'bi-scissors', title:'Voter ID Cutter', hi:'वोटर आईडी कटर', tool:'cutter', setup:()=>document.getElementById('docType').value='voter'},
-  {icon:'bi-scissors', title:'Ayushman Cutter', hi:'आयुष्मान कटर', tool:'cutter', setup:()=>document.getElementById('docType').value='ayushman'},
-  {icon:'bi-scissors', title:'Driving Licence Cutter', hi:'डीएल कटर', tool:'cutter', setup:()=>document.getElementById('docType').value='dl'},
-  {icon:'bi-hdd', title:'50 KB Image', hi:'50 केबी फोटो', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(50),200)},
-  {icon:'bi-hdd', title:'100 KB Image', hi:'100 केबी फोटो', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(100),200)},
-  {icon:'bi-hdd', title:'200 KB Image', hi:'200 केबी फोटो', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(200),200)},
-  {icon:'bi-aspect-ratio', title:'800×800 Image', hi:'800×800 फोटो', tool:'resize', setup:()=>setTimeout(()=>selectResPreset(800,800),200)},
-  {icon:'bi-eraser-fill', title:'Remove Background', hi:'बैकग्राउंड हटाएँ', tool:'removebg'},
-  {icon:'bi-file-earmark-pdf', title:'Image to PDF', hi:'इमेज टू पीडीएफ', tool:'pdf', setup:()=>switchPdfTab('img2pdf')},
-  {icon:'bi-file-earmark-zip', title:'PDF Reducer (KB)', hi:'पीडीएफ साईज़ कम करें', tool:'pdf', setup:()=>switchPdfTab('reduce')},
-  {icon:'bi-person-badge', title:'Photo Print & Clean', hi:'फोटो साफ़ & प्रिंट', tool:'photoprint'},
-  {icon:'bi-grid-3x3-gap', title:'A4 Photo Print', hi:'A4 फोटो प्रिंट', tool:'a4grid'},
-  {icon:'bi-file-earmark-richtext', title:'Front + Back A4 Print', hi:'फ्रंट बैक A4', tool:'frontback'},
+  {icon:'bi-scissors', title:'National ID Cutter', tool:'cutter', setup:()=>document.getElementById('docType').value='idcard'},
+  {icon:'bi-scissors', title:'PAN Cutter', tool:'cutter', setup:()=>document.getElementById('docType').value='pan'},
+  {icon:'bi-scissors', title:'Voter ID Cutter', tool:'cutter', setup:()=>document.getElementById('docType').value='voter'},
+  {icon:'bi-scissors', title:'Ayushman Cutter', tool:'cutter', setup:()=>document.getElementById('docType').value='ayushman'},
+  {icon:'bi-scissors', title:'Driving Licence Cutter', tool:'cutter', setup:()=>document.getElementById('docType').value='dl'},
+  {icon:'bi-hdd', title:'50 KB Image', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(50),200)},
+  {icon:'bi-hdd', title:'100 KB Image', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(100),200)},
+  {icon:'bi-hdd', title:'200 KB Image', tool:'resize', setup:()=>setTimeout(()=>selectKBPreset(200),200)},
+  {icon:'bi-aspect-ratio', title:'800×800 Image', tool:'resize', setup:()=>setTimeout(()=>selectResPreset(800,800),200)},
+  {icon:'bi-eraser-fill', title:'Remove Background', tool:'removebg'},
+  {icon:'bi-file-earmark-pdf', title:'Image to PDF', tool:'pdf', setup:()=>switchPdfTab('img2pdf')},
+  {icon:'bi-file-earmark-zip', title:'PDF Reducer (KB)', tool:'pdf', setup:()=>switchPdfTab('reduce')},
+  {icon:'bi-person-badge', title:'Photo Print & Clean', tool:'photoprint'},
+  {icon:'bi-grid-3x3-gap', title:'A4 Photo Print', tool:'a4grid'},
+  {icon:'bi-file-earmark-richtext', title:'Front + Back A4 Print', tool:'frontback'},
 ];
 const quickGrid = document.getElementById('quickToolsGrid');
 QUICK_TOOLS.forEach(t=>{
   const col = document.createElement('div');
   col.className = 'col-6 col-md-4 col-xl-3';
-  col.innerHTML = `<div class="tool-quicklink"><i class="bi ${t.icon}"></i><div class="ql-title">${t.title}</div><div class="ql-hi">${t.hi}</div></div>`;
+  col.innerHTML = `<div class="tool-quicklink"><i class="bi ${t.icon}"></i><div class="ql-title">${t.title}</div></div>`;
   col.querySelector('.tool-quicklink').addEventListener('click', ()=>{ goToTool(t.tool); if(t.setup) t.setup(); });
   quickGrid.appendChild(col);
 });
 
 /* ---------- Tool Search ---------- */
 const SEARCH_INDEX = [
-  {kw:['id card','कार्ड'], tool:'cutter', label:'National ID Cutter'},
-  {kw:['pan','पैन'], tool:'cutter', label:'PAN Cutter'},
-  {kw:['voter','वोटर'], tool:'cutter', label:'Voter ID Cutter'},
-  {kw:['ayushman','आयुष्मान'], tool:'cutter', label:'Ayushman Cutter'},
+  {kw:['id card'], tool:'cutter', label:'National ID Cutter'},
+  {kw:['pan'], tool:'cutter', label:'PAN Cutter'},
+  {kw:['voter'], tool:'cutter', label:'Voter ID Cutter'},
+  {kw:['ayushman'], tool:'cutter', label:'Ayushman Cutter'},
   {kw:['driving','licence','license','dl'], tool:'cutter', label:'Driving Licence Cutter'},
   {kw:['6.8','2.2','id strip','strip'], tool:'cutter', label:'ID Strip 6.8 x 2.2 cm Cutter'},
   {kw:['30 kb','30kb','50 kb','50kb','100 kb','100kb','150 kb','150kb','200 kb','200kb','500 kb','500kb'], tool:'resize', label:'Image Resize & KB Reducer'},
@@ -2075,8 +2090,8 @@ function wireDrop(dropEl, inputEl, onFiles){
     try{
       const head = await file.slice(0,1024).text(); // MIME type is often empty on phones
       if(file.type==='application/pdf' || /\.pdf$/i.test(file.name) || head.includes('%PDF-')){
-        if(typeof pdfjsLib==='undefined') throw new Error('PDF library load nahi hui. Internet on karke page reload karein.');
-        toast('PDF khul rahi hai…','info');
+        if(typeof pdfjsLib==='undefined') throw new Error('PDF library could not load. Check the internet and reload.');
+        toast('Opening PDF…','info');
         const task = pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false});
         task.onPassword = (update, reason)=> askPassword(reason===2, update, ()=>task.destroy());
         const page = await (await task.promise).getPage(1);
@@ -2089,17 +2104,17 @@ function wireDrop(dropEl, inputEl, onFiles){
         const url = await fileToDataURL(file); await loadImage(url);
         buildStageImage(url);
       }
-      toast('Document load ho gaya.','success');
+      toast('Document loaded.','success');
     }catch(e){
       console.error(e);
       stage.innerHTML = '<div class="text-center small-note p-3"></div>';
-      stage.firstChild.textContent = 'File nahi khuli: ' + (e?.message || e);
-      toast('File nahi khuli','error');
+      stage.firstChild.textContent = 'Could not open file: ' + (e?.message || e);
+      toast('Could not open file','error');
     } finally { document.getElementById('cutterInput').value=''; }
   });
 
   function askPassword(wrong, submit, cancel){
-    stage.innerHTML = `<div class="p-3 text-center" style="width:100%;max-width:300px"><p>${wrong?'Galat password, dobara likhein':'PDF ka password likhein'}</p><input type="password" class="form-control mb-2" id="pdfPass"><button type="button" class="btn btn-marigold btn-sm me-2" id="pdfOk">Kholein</button><button type="button" class="btn btn-outline-soft btn-sm" id="pdfNo">Cancel</button></div>`;
+    stage.innerHTML = `<div class="p-3 text-center" style="width:100%;max-width:300px"><p>${wrong?'Wrong password, try again':'Enter the PDF password'}</p><input type="password" class="form-control mb-2" id="pdfPass"><button type="button" class="btn btn-marigold btn-sm me-2" id="pdfOk">Kholein</button><button type="button" class="btn btn-outline-soft btn-sm" id="pdfNo">Cancel</button></div>`;
     document.getElementById('pdfOk').onclick=()=>submit(document.getElementById('pdfPass').value);
     document.getElementById('pdfNo').onclick=()=>{ cancel(); stage.innerHTML=''; };
     stage.scrollIntoView({block:'center'});
@@ -2115,17 +2130,17 @@ function wireDrop(dropEl, inputEl, onFiles){
   function saveBox(side){
     if(!cropper) return;
     const d=cropper.getData(), n=cropper.getImageData();
-    if(d.rotate%360) return toast('Rotate 0 rakhkar set karein','error');
+    if(d.rotate%360) return toast('Set rotation to 0 first','error');
     let saved={}; try{ saved=JSON.parse(localStorage.getItem(boxKey()))||{}; }catch{}
     saved[side]=[d.x/n.naturalWidth, d.y/n.naturalHeight, d.width/n.naturalWidth, d.height/n.naturalHeight];
     localStorage.setItem(boxKey(), JSON.stringify(saved));
-    toast((side==='f'?'Front':'Back')+' ki jagah save ho gayi');
+    toast((side==='f'?'Front':'Back')+' area saved');
   }
   document.getElementById('setFront').onclick=()=>saveBox('f');
   document.getElementById('setBack').onclick=()=>saveBox('b');
   document.getElementById('pdfCardBtn').onclick=async ()=>{
     const src=document.getElementById('cutterImgEl'), boxes=getBoxes();
-    if(!src || !boxes.f || !boxes.b) return toast('Pehle Manual me Front aur Back set karein','info');
+    if(!src || !boxes.f || !boxes.b) return toast('Set Front and Back in Manual mode first','info');
     const im=await loadImage(src.src);
     const cut=([x,y,w,h])=>{ const c=document.createElement('canvas'); c.width=1011; c.height=638;
       c.getContext('2d').drawImage(im,x*im.width,y*im.height,w*im.width,h*im.height,0,0,1011,638); return c.toDataURL('image/png'); };
@@ -2499,11 +2514,11 @@ function wireDrop(dropEl, inputEl, onFiles){
   $('bgAiRemoveBtn').onclick=aiRemove;
   $('bgAiRemoveBtn').insertAdjacentHTML('afterend','<button type="button" class="btn btn-teal w-100 mt-2" id="bgPassBtn">Passport photo download (3.5 × 4.5 cm)</button>');
   $('bgPassBtn').onclick=()=>{
-    if(!cutoutCanvas) return toast('Pehle photo daalein','error');
+    if(!cutoutCanvas) return toast('Add a photo first','error');
     const W=cutoutCanvas.width,H=cutoutCanvas.height,p=cutoutCanvas.getContext('2d').getImageData(0,0,W,H).data;
     let x0=W,x1=0,y0=H,y1=0;
     for(let y=0;y<H;y+=3) for(let x=0;x<W;x+=3) if(p[(y*W+x)*4+3]>128){ x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y); }
-    if(x1<=x0) return toast('Photo me vyakti nahi mila','error');
+    if(x1<=x0) return toast('No person found in the photo','error');
     const c=document.createElement('canvas'); c.width=413; c.height=531;
     const g=c.getContext('2d'); g.fillStyle=selectedBg.startsWith('#')?selectedBg:'#ffffff'; g.fillRect(0,0,413,531);
     const k=Math.max(Math.min(413*0.9/(x1-x0), 531*0.92/(y1-y0)), 531*0.92/(y1-y0)*0.8);
@@ -3211,8 +3226,8 @@ toast('CSC Suite loaded. Added Resume, PIN Search, Local Vault and repaired core
   /* ---------- Front/Back image labels + safer controls ---------- */
   function fbLabelFix(){
     document.querySelectorAll('[data-fbimg]').forEach((b,i)=>{b.textContent=i===0?'Image 1 — Front':'Image 2 — Back'});
-    if(hasx('fbFrontDrop'))$x('fbFrontDrop').querySelector('p').innerHTML='<b>Image 1 — Select Front Image</b><br><span class="small-note">Front / पहला पेज</span>';
-    if(hasx('fbBackDrop'))$x('fbBackDrop').querySelector('p').innerHTML='<b>Image 2 — Select Back Image</b><br><span class="small-note">Back / दूसरा पेज</span>';
+    if(hasx('fbFrontDrop'))$x('fbFrontDrop').querySelector('p').innerHTML='<b>Image 1 — Select Front Image</b><br><span class="small-note">Front</span>';
+    if(hasx('fbBackDrop'))$x('fbBackDrop').querySelector('p').innerHTML='<b>Image 2 — Select Back Image</b><br><span class="small-note">Back</span>';
   }
   fbLabelFix();
 
@@ -3330,7 +3345,7 @@ const NK='csc_daily_notes_v1';if(D('dnotesText'))D('dnotesText').value=localStor
   const $=id=>document.getElementById(id);
   if(!$('langInput')) return;
   let mode='hinglish';
-  const examples=[['mera naam rishabh hai','मेरा नाम ऋषभ है'],['aap kaise ho','आप कैसे हो'],['mujhe ek application likhni hai','मुझे एक एप्लीकेशन लिखनी है'],['kripya mera form check kar dijiye','कृपया मेरा फॉर्म चेक कर दीजिए'],['jan seva kendra par aaiye','जन सेवा केंद्र पर आइए'],['aaj mausam bahut achha hai','आज मौसम बहुत अच्छा है']];
+  const examples=[['mera naam rishabh hai'],['aap kaise ho'],['mujhe ek application likhni hai'],['kripya mera form check kar dijiye'],['jan seva kendra par aaiye'],['aaj mausam bahut achha hai']];
   const wordMap={'mera':'मेरा','meri':'मेरी','mere':'मेरे','naam':'नाम','hai':'है','hain':'हैं','ho':'हो','aap':'आप','kaise':'कैसे','kaisa':'कैसा','kaisi':'कैसी','mujhe':'मुझे','mujhko':'मुझको','mujh':'मुझ','ek':'एक','application':'एप्लीकेशन','likhni':'लिखनी','kripya':'कृपया','form':'फॉर्म','check':'चेक','kar':'कर','karke':'करके','dijiye':'दीजिए','jan':'जन','seva':'सेवा','kendra':'केंद्र','par':'पर','aaiye':'आइए','aaj':'आज','mausam':'मौसम','bahut':'बहुत','achha':'अच्छा','accha':'अच्छा','acchi':'अच्छी','bhi':'भी','aur':'और','kya':'क्या','kyun':'क्यों','kyon':'क्यों','kab':'कब','kahan':'कहाँ','kahaan':'कहाँ','ka':'का','ki':'की','ke':'के','ko':'को','se':'से','mein':'में','me':'में','main':'मैं','hum':'हम','ham':'हम','tum':'तुम','ye':'ये','yah':'यह','woh':'वह','vo':'वो','is':'इस','us':'उस','sab':'सब','sahi':'सही','galat':'गलत','please':'कृपया','thank':'धन्यवाद','thanks':'धन्यवाद','good':'अच्छा','morning':'सुबह','today':'आज','kal':'कल','paani':'पानी','ghar':'घर','office':'ऑफिस','school':'स्कूल','college':'कॉलेज','student':'स्टूडेंट','students':'स्टूडेंट्स','computer':'कंप्यूटर','print':'प्रिंट','photo':'फोटो','pdf':'पीडीएफ','document':'डॉक्यूमेंट','documents':'डॉक्यूमेंट्स','mobile':'मोबाइल','number':'नंबर','pata':'पता','address':'एड्रेस','gaon':'गाँव','shahar':'शहर','city':'शहर','pin':'पिन','pincode':'पिनकोड','district':'जिला','state':'राज्य','father':'पिता','mother':'माता','dob':'जन्मतिथि','date':'तारीख','want':'चाहता','wants':'चाहता','need':'जरूरत','new':'नया','old':'पुराना','free':'मुफ्त','paid':'भुगतान','help':'मदद','save':'सेव','download':'डाउनलोड','upload':'अपलोड','open':'खोलो','close':'बंद','send':'भेजो','yes':'हाँ','no':'नहीं','not':'नहीं','from':'से','with':'के साथ','for':'के लिए','and':'और','or':'या','but':'लेकिन','because':'क्योंकि','yesterday':'कल','tomorrow':'कल','time':'समय','work':'काम','working':'काम कर रहा','start':'शुरू','stop':'बंद','right':'सही','left':'बायाँ','front':'सामने','back':'पीछे','one':'एक','two':'दो','three':'तीन','four':'चार','five':'पाँच','six':'छह','seven':'सात','eight':'आठ','nine':'नौ','ten':'दस'};
   function localHinglish(text){
     const special={'chh':'छ','ch':'च','sh':'श','th':'थ','dh':'ध','ph':'फ','bh':'भ','gh':'घ','kh':'ख','jh':'झ','aa':'आ','ee':'ई','oo':'ऊ','ai':'ऐ','au':'औ','ksh':'क्ष','gy':'ज्ञ','tr':'त्र'};

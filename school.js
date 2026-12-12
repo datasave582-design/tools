@@ -9,23 +9,23 @@ const side=$('sidebar');
 side.insertAdjacentHTML('beforeend','<div class="nav-tool" data-tool="school"><i class="bi bi-person-badge"></i> School ID Card</div>');
 side.lastElementChild.onclick=()=>goToTool('school');
 document.querySelector('.content').insertAdjacentHTML('beforeend',`<section class="tool-section" id="tool-school"><div class="tool-header"><h2>School ID Card</h2></div><div class="panel">
-<b>1. School ko khali Excel bhejein</b><br>${btn('scTpl','Khali Excel download','teal')}<br>
-<b>2. School ki jankari</b>${inp('scName','School ka naam')}${inp('scAddr','Pata / Phone')}${inp('scSession','Session','text','value="2026-27"')}${inp('scColor','Rang','color','value="#1d4ed8"')}${inp('scLogo','Logo','file','accept="image/*"')}${inp('scSign','Principal sign','file','accept="image/*"')}
-<label class="form-label">Card</label><select class="form-select mb-2" id="scLay"><option value="v">Khada (54 × 85.6 mm)</option><option value="h">Aada (85.6 × 54 mm)</option></select>
-<b>3. Bhari hui Excel aur photos</b>${inp('scXls','Excel file','file','accept=".xlsx,.xls,.csv"')}${inp('scPhotos','Photos (ek saath chunein, ya ZIP). Photo ka naam = Admission No, jaise 101.jpg','file','multiple accept="image/*,.zip"')}
+<b>1. Send the blank Excel to the school</b><br>${btn('scTpl','Download blank Excel','teal')}<br>
+<b>2. School details</b>${inp('scName','School name')}${inp('scAddr','Address / Phone')}${inp('scSession','Session','text','value="2026-27"')}${inp('scColor','Rang','color','value="#1d4ed8"')}${inp('scLogo','Logo','file','accept="image/*"')}${inp('scSign','Principal sign','file','accept="image/*"')}
+<label class="form-label">Card</label><select class="form-select mb-2" id="scLay"><option value="v">Portrait (54 × 85.6 mm)</option><option value="h">Landscape (85.6 × 54 mm)</option></select>
+<b>3. Filled Excel and photos</b>${inp('scXls','Excel file','file','accept=".xlsx,.xls,.csv"')}${inp('scPhotos','Photos (select all, or a ZIP). Name each photo by Admission No, e.g. 101.jpg','file','multiple accept="image/*,.zip"')}
 <div id="scStat" class="fw-bold mb-2"></div><canvas id="scPrev" style="max-width:260px;border:1px solid var(--line)" width="0" height="0"></canvas><br>
 ${btn('scPdf','Sabhi cards PDF (A4)')}${btn('scZip','PNG ZIP','teal')}${btn('scOut','Data Excel export','teal')}</div></section>`);
 
 function xlsxLib(){
   if(window.XLSX) return Promise.resolve();
-  return new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('Excel library load nahi hui, internet check karein'));};document.head.appendChild(s);});
+  return new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('Excel library could not load, check the internet'));};document.head.appendChild(s);});
 }
 async function writeXlsx(data,name){
   try{await xlsxLib();const ws=XLSX.utils.aoa_to_sheet([HEAD,...data]);ws['!cols']=HEAD.map(()=>({wch:18}));
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Students');XLSX.writeFile(wb,name);}catch(e){toast(e.message,'error');}
 }
 $('scTpl').onclick=()=>writeXlsx([],'student_data_format.xlsx');
-$('scOut').onclick=()=>rows.length?writeXlsx(rows.map(r=>HEAD.map(h=>r[h])),'students.xlsx'):toast('Pehle Excel import karein','error');
+$('scOut').onclick=()=>rows.length?writeXlsx(rows.map(r=>HEAD.map(h=>r[h])),'students.xlsx'):toast('Import the Excel file first','error');
 const key=v=>String(v).trim().toLowerCase();
 const photoOf=r=>photos[key(r['Admission No'])];
 
@@ -52,16 +52,16 @@ async function card(r){
 let previewNo=0;
 async function preview(){
   const no=++previewNo, missing=rows.filter(r=>!photoOf(r)).length;
-  $('scStat').textContent=rows.length?`${rows.length} students, ${missing} ki photo nahi mili`:'';
+  $('scStat').textContent=rows.length?`: photo missing`:'';
   if(!rows.length)return;
-  try{const c=await card(rows[0]); if(no!==previewNo)return; const p=$('scPrev');p.width=c.width;p.height=c.height;p.getContext('2d').drawImage(c,0,0);}catch{toast('Photo ya logo nahi khula','error');}
+  try{const c=await card(rows[0]); if(no!==previewNo)return; const p=$('scPrev');p.width=c.width;p.height=c.height;p.getContext('2d').drawImage(c,0,0);}catch{toast('Could not open photo or logo','error');}
 }
 $('scXls').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{await xlsxLib();
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array',codepage:65001});
     const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false,dateNF:'dd-mm-yyyy'});
-    if(!data.length||!('Student Name' in data[0])) throw new Error('Format galat hai. Khali Excel wale column hi rakhein.');
+    if(!data.length||!('Student Name' in data[0])) throw new Error('Wrong format. Keep the blank Excel columns.');
     rows=data.filter(r=>String(r['Student Name']).trim()); preview();
   }catch(err){toast(err.message,'error');} finally{e.target.value='';}
 };
@@ -70,17 +70,17 @@ $('scPhotos').onchange=async e=>{
   try{for(const f of e.target.files){
     if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(f);for(const n in z.files)if(!z.files[n].dir)await add(n,await z.files[n].async('blob'));}
     else await add(f.name,f);
-  }}catch{toast('Photos / ZIP nahi khuli','error');}
+  }}catch{toast('Could not open photos / ZIP','error');}
   e.target.value=''; preview();
 };
 for(const [id,set] of [['scLogo',i=>logo=i],['scSign',i=>sign=i]]) $(id).onchange=async e=>{const f=e.target.files[0];set(f?await loadImage(await fileToDataURL(f)):null);preview();};
 ['scName','scAddr','scSession','scColor','scLay'].forEach(id=>$(id).oninput=preview);
 
 async function each(button,fn,done){
-  if(!rows.length)return toast('Pehle Excel import karein','error');
+  if(!rows.length)return toast('Import the Excel file first','error');
   const b=$(button);b.disabled=true;
   try{for(let i=0;i<rows.length;i++){$('scStat').textContent=`Card ${i+1} / ${rows.length}`;await fn(await card(rows[i]),i);await new Promise(r=>setTimeout(r));}await done();}
-  catch(e){console.error(e);toast('Cards nahi ban paye','error');}
+  catch(e){console.error(e);toast('Could not create cards','error');}
   finally{b.disabled=false;preview();}
 }
 $('scPdf').onclick=()=>{

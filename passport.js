@@ -13,13 +13,13 @@ document.querySelector('.content').insertAdjacentHTML('beforeend',`<section clas
 ${btn('ppCam','Camera')}${btn('ppFileBtn','File / Gallery','teal')}
 <input type="file" id="ppFile" accept="image/*" hidden><input type="file" id="ppCamIn" accept="image/*" capture="environment" hidden>
 <label class="form-label d-block">Size</label><select class="form-select mb-2" id="ppSize">${Object.keys(SIZES).map(k=>`<option>${k}</option>`).join('')}</select>
-<label class="form-label">Background</label><select class="form-select mb-2" id="ppBg"><option value="#ffffff">Safed</option><option value="#9cc9f5">Halka neela</option><option value="#1d4ed8">Neela</option><option value="#c81e1e">Laal</option></select>
-${btn('ppAuto','Auto: background badlo + chehra set karo')}<div id="ppStat" class="small-note mb-2"></div>
-${range('ppZoom','Zoom',50,250,100)}${range('ppX','Daayein / Baayein',-100,100,0)}${range('ppY','Upar / Neeche',-100,100,0)}${btn('ppEnh','Auto Enhance')}${btn('ppEnhOff','Asli rang','teal')}
-${range('ppBright','Roshni',60,160,100)}${range('ppCon','Contrast',60,160,100)}${range('ppSat','Rang',0,180,100)}${range('ppWarm','Garam / Thanda',-40,40,0)}${range('ppSharp','Saaf (sharp)',0,100,0)}
+<label class="form-label">Background</label><select class="form-select mb-2" id="ppBg"><option value="#ffffff">White</option><option value="#9cc9f5">Light blue</option><option value="#1d4ed8">Blue</option><option value="#c81e1e">Red</option></select>
+${btn('ppAuto','Auto: change background and centre face')}<div id="ppStat" class="small-note mb-2"></div>
+${range('ppZoom','Zoom',50,250,100)}${range('ppX','Left / Right',-100,100,0)}${range('ppY','Up / Down',-100,100,0)}${btn('ppEnh','Auto Enhance')}${btn('ppEnhOff','Original colours','teal')}
+${range('ppBright','Brightness',60,160,100)}${range('ppCon','Contrast',60,160,100)}${range('ppSat','Saturation',0,180,100)}${range('ppWarm','Warm / Cool',-40,40,0)}${range('ppSharp','Sharpness',0,100,0)}
 <canvas id="ppPrev" style="width:160px;border:1px solid var(--line)" width="0" height="0"></canvas>
-<label class="form-label d-block mt-2">Kaagaz</label><select class="form-select mb-2" id="ppPaper"><option value="a4">A4</option><option value="4x6">4 × 6 inch photo paper</option></select>
-<div>${[4,6,8,12,16,30,0].map(n=>btn('',n?n+' Photo':'Poora page','teal',`data-n="${n}"`)).join('')}</div>
+<label class="form-label d-block mt-2">Paper</label><select class="form-select mb-2" id="ppPaper"><option value="a4">A4</option><option value="4x6">4 × 6 inch photo paper</option></select>
+<div>${[4,6,8,12,16,30,0].map(n=>btn('',n?n+' Photo':'Full page','teal',`data-n="${n}"`)).join('')}</div>
 <canvas id="ppSheet" style="max-width:100%;max-height:420px;border:1px solid var(--line)" width="0" height="0"></canvas><br>${btn('ppPrint','Print')}${btn('ppPdf','PDF download')}${btn('ppOne','1 photo JPG','teal')}</div></section>`);
 
 /* crop box: AI cutout ho to sir ke hisab se, warna beech se */
@@ -72,7 +72,7 @@ function enhance(l,W,H){
   l.putImageData(img,0,0);
 }
 function resetLook(on){ auto=on; $('ppBright').value=$('ppCon').value=$('ppSat').value=100; $('ppWarm').value=0; $('ppSharp').value=on?30:0; draw(); }
-$('ppEnh').onclick=()=>src?resetLook(true):toast('Pehle photo daalein','error');
+$('ppEnh').onclick=()=>src?resetLook(true):toast('Add a photo first','error');
 $('ppEnhOff').onclick=()=>resetLook(false);
 function findHead(c){
   const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;
@@ -92,21 +92,21 @@ async function load(file){
     const im=await loadImage(await fileToDataURL(file)), k=Math.min(1,1800/Math.max(im.width,im.height));
     src=document.createElement('canvas'); src.width=im.width*k; src.height=im.height*k; src.getContext('2d').drawImage(im,0,0,src.width,src.height);
     cut=base=null; ['ppX','ppY'].forEach(i=>$(i).value=0); $('ppZoom').value=100; resetLook(false);
-  }catch{ toast('Photo nahi khuli','error'); }
+  }catch{ toast('Could not open photo','error'); }
 }
 $('ppCam').onclick=()=>$('ppCamIn').click(); $('ppFileBtn').onclick=()=>$('ppFile').click();
 for(const id of ['ppFile','ppCamIn']) $(id).onchange=e=>{load(e.target.files[0]); e.target.value='';};
 $('ppAuto').onclick=async()=>{
-  if(!src) return toast('Pehle photo daalein','error');
-  if(!window.CSCRemoveBackground) return toast('AI abhi load ho raha hai, internet check karein','info');
-  const b=$('ppAuto'), input=src; b.disabled=true; $('ppStat').textContent='AI kaam kar raha hai… pehli baar model download hoga';
+  if(!src) return toast('Add a photo first','error');
+  if(!window.CSCRemoveBackground) return toast('AI is still loading, check the internet','info');
+  const b=$('ppAuto'), input=src; b.disabled=true; $('ppStat').textContent='AI is working… the first run downloads the model';
   try{
     const out=await window.CSCRemoveBackground(await canvasToBlob(input,'image/png'),{model:'isnet_fp16'});
     const url=URL.createObjectURL(out), im=await loadImage(url); URL.revokeObjectURL(url);
     if(input!==src) return;
     cut=document.createElement('canvas'); cut.width=im.width; cut.height=im.height; cut.getContext('2d').drawImage(im,0,0);
-    base=findHead(cut); draw(); $('ppStat').textContent='Ho gaya. Zaroorat ho to neeche se set karein.';
-  }catch(e){ console.error(e); $('ppStat').textContent='AI nahi chala. Zoom se khud set karein.'; }
+    base=findHead(cut); draw(); $('ppStat').textContent='Done. Adjust below if needed.';
+  }catch(e){ console.error(e); $('ppStat').textContent='AI failed. Adjust manually with Zoom.'; }
   finally{ b.disabled=false; }
 };
 ['ppSize','ppBg','ppZoom','ppX','ppY','ppBright','ppCon','ppSat','ppWarm','ppSharp'].forEach(i=>$(i).oninput=draw);
@@ -114,20 +114,20 @@ $('ppPaper').onchange=()=>{sheet=null;$('ppSheet').width=0;};
 
 const paper=()=>$('ppPaper').value==='a4'?[210,297]:[152.4,101.6];
 document.querySelectorAll('#tool-passpro [data-n]').forEach(b=>b.onclick=()=>{
-  if(!src) return toast('Pehle photo daalein','error');
+  if(!src) return toast('Add a photo first','error');
   const [mw,mh]=SIZES[$('ppSize').value], [PW,PH]=paper(), gap=2, m=4;
   const cols=Math.floor((PW-2*m+gap)/(mw+gap)), rows=Math.floor((PH-2*m+gap)/(mh+gap)), most=cols*rows;
   const want=+b.dataset.n||most, n=Math.min(want,most);
-  if(want>most) toast(`Is kaagaz par ${most} photo hi aati hain`,'info');
+  if(want>most) toast(`Not enough room on this paper`,'info');
   sheet=$('ppSheet'); sheet.width=px(PW); sheet.height=px(PH);
   const g=sheet.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,sheet.width,sheet.height); g.strokeStyle='#999'; g.lineWidth=2;
   const x0=(PW-cols*(mw+gap)+gap)/2;
   for(let i=0;i<n;i++){ const x=px(x0+(i%cols)*(mw+gap)), y=px(m+Math.floor(i/cols)*(mh+gap)); g.drawImage(photo,x,y); g.strokeRect(x,y,photo.width,photo.height); }
 });
-const need=()=>sheet||(toast('Pehle photo ki ginti chunein','error'),null);
+const need=()=>sheet||(toast('Choose the number of photos first','error'),null);
 $('ppPrint').onclick=()=>{ if(!need()) return; const [w,h]=paper();
   printDoc(`<img src="${sheet.toDataURL('image/jpeg',0.95)}" style="width:${w}mm;height:${h-0.6}mm;display:block">`,`size:${w}mm ${h}mm;margin:0`); };
 $('ppPdf').onclick=()=>{ if(!need()) return; const [w,h]=paper(), pdf=new jsPDF(w>h?'l':'p','mm',[w,h]);
   pdf.addImage(sheet.toDataURL('image/jpeg',0.95),'JPEG',0,0,w,h); pdf.save('passport_sheet.pdf'); };
-$('ppOne').onclick=()=>src?downloadDataUrl(photo.toDataURL('image/jpeg',0.95),'photo.jpg'):toast('Pehle photo daalein','error');
+$('ppOne').onclick=()=>src?downloadDataUrl(photo.toDataURL('image/jpeg',0.95),'photo.jpg'):toast('Add a photo first','error');
 })();
