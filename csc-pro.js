@@ -1,0 +1,113 @@
+/* Jan Seva Dukaan tools. Data stays in this browser (localStorage). */
+(function(){
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Storage full hai','error')}};
+const today=()=>new Date().toLocaleDateString('en-CA');
+const inp=(id,label,type='text',extra='')=>`<label class="form-label">${label}</label><input type="${type}" class="form-control mb-2" id="${id}" ${extra}>`;
+const area=(id,label,rows)=>`<label class="form-label">${label}</label><textarea class="form-control mb-2" id="${id}" rows="${rows}"></textarea>`;
+const btn=(id,t)=>`<button type="button" class="btn btn-marigold btn-sm me-2 mb-2" id="${id}">${t}</button>`;
+const side=document.getElementById('sidebar');
+side.insertAdjacentHTML('beforeend','<div class="nav-group-label">Jan Seva Dukaan</div>');
+function tool(key,icon,title,body){
+  side.insertAdjacentHTML('beforeend',`<div class="nav-tool" data-tool="${key}"><i class="bi ${icon}"></i> ${title}</div>`);
+  side.lastElementChild.onclick=()=>goToTool(key);
+  document.querySelector('.content').insertAdjacentHTML('beforeend',`<section class="tool-section" id="tool-${key}"><div class="tool-header"><h2><i class="bi ${icon}"></i> ${title}</h2></div><div class="panel">${body}</div></section>`);
+}
+const shop=()=>load('csc_shop',{name:'Jan Seva Kendra',phone:'',addr:''});
+
+tool('bill','bi-receipt','Bill / रसीद',inp('bCust','Grahak ka naam')+area('bItems','Seva aur rate (ek line me ek: PAN Card, 200)',4)+btn('bPrint','Print rasid + khata me jodo'));
+tool('khata','bi-journal-text','Khata / हिसाब',inp('kWork','Kaam / naam')+inp('kAmt','Rakam ₹','number','min="0"')+'<select class="form-select mb-2" id="kType"><option value="in">Kamai</option><option value="out">Kharch</option><option value="udhaar">Udhaar</option></select>'+btn('kAdd','Jodo')+btn('kCsv','Excel (CSV)')+'<div id="kSum" class="fw-bold my-2"></div><div id="kList" style="overflow:auto"></div>');
+function khata(){
+  const all=load('csc_khata',[]), t=all.filter(e=>e.date===today()), sum=(a,k)=>a.filter(e=>e.type===k).reduce((n,e)=>n+e.amt,0);
+  $('kSum').textContent=`Aaj: Kamai ₹${sum(t,'in')} | Kharch ₹${sum(t,'out')} | Kul udhaar ₹${sum(all,'udhaar')}`;
+  $('kList').innerHTML='<table class="table table-sm">'+all.map((e,i)=>`<tr><td>${e.date}</td><td>${esc(e.work)}</td><td>${e.type}</td><td>₹${e.amt}</td><td>${e.type==='udhaar'?`<button class="btn btn-sm btn-teal" data-paid="${i}">Mila</button> `:''}<button class="btn btn-sm btn-outline-soft" data-del="${i}">✕</button></td></tr>`).reverse().join('')+'</table>';
+}
+function add(work,amt,type){const a=load('csc_khata',[]);a.push({date:today(),work,amt,type});save('csc_khata',a);khata();}
+$('kAdd').onclick=()=>{const w=$('kWork').value.trim(),a=+$('kAmt').value;if(!w||!(a>0))return toast('Naam aur rakam bharein','error');add(w,a,$('kType').value);$('kWork').value=$('kAmt').value='';};
+$('kList').onclick=e=>{const d=e.target.dataset,a=load('csc_khata',[]);
+  if(d.paid!==undefined){a[d.paid].type='in';a[d.paid].date=today();}
+  else if(d.del!==undefined){if(e.target.textContent!=='Pakka?'){e.target.textContent='Pakka?';return;}a.splice(d.del,1);}
+  else return; save('csc_khata',a);khata();};
+$('kCsv').onclick=()=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  downloadBlob(new Blob(['\ufeffDate,Kaam,Type,Rakam\n'+load('csc_khata',[]).map(e=>[e.date,e.work,e.type,e.amt].map(q).join(',')).join('\n')],{type:'text/csv'}),'khata_'+today()+'.csv');};
+$('bPrint').onclick=()=>{
+  const items=$('bItems').value.split('\n').map(l=>{const m=l.match(/^(.+?)[,\s]+₹?(\d+(\.\d+)?)\s*$/);return m&&[m[1].trim(),+m[2]]}).filter(Boolean);
+  if(!items.length)return toast('Line aise likhein: PAN Card, 200','error');
+  const s=shop(),total=items.reduce((n,i)=>n+i[1],0),c=$('bCust').value.trim();
+  printDoc(`<div style="max-width:120mm;margin:auto"><h2 style="text-align:center;margin:0">${esc(s.name)}</h2><p style="text-align:center">${esc(s.addr)} ${esc(s.phone)}</p><p>Grahak: ${esc(c)}<br>Date: ${today()}</p><table>${items.map(i=>`<tr><td>${esc(i[0])}</td><td>₹${i[1]}</td></tr>`).join('')}<tr><th>Total</th><th>₹${total}</th></tr></table><p style="text-align:center">धन्यवाद</p></div>`,'size:A4;margin:10mm');
+  add('Bill: '+(c||'Grahak'),total,'in');
+};
+
+tool('arzi','bi-envelope-paper','प्रार्थना पत्र',inp('aTo','सेवा में (पद और कार्यालय)')+inp('aSub','विषय')+inp('aName','आवेदक का नाम')+inp('aAddr','पता')+inp('aMob','मोबाइल','tel')+area('aBody','विवरण',5)+btn('aPrint','A4 प्रिंट'));
+$('aPrint').onclick=()=>{const v=id=>esc($(id).value);printDoc(`<div style="font-size:14pt;line-height:1.7">सेवा में,<br>श्रीमान ${v('aTo')}<br><br><b>विषय: ${v('aSub')}</b><br><br>महोदय,<br><p style="white-space:pre-wrap">${v('aBody')}</p>अतः आपसे निवेदन है कि उचित कार्यवाही करने की कृपा करें।<br><br>दिनांक: ${new Date().toLocaleDateString('hi-IN')}<div style="text-align:right">प्रार्थी<br><br>${v('aName')}<br>${v('aAddr')}<br>${v('aMob')}</div></div>`,'size:A4;margin:20mm');};
+
+tool('sign','bi-pen','Signature Cleaner',inp('sFile','Sign ki photo','file','accept="image/*"')+inp('sDark','Halkapan','range','min="80" max="220" value="150"')+'<canvas id="sCan" style="max-width:100%;border:1px solid var(--line)" width="0" height="0"></canvas><br>'+btn('sSave','JPG download'));
+let sImg;
+function sign(){if(!sImg)return;const c=$('sCan'),k=Math.min(1,600/sImg.width);c.width=sImg.width*k;c.height=sImg.height*k;const x=c.getContext('2d');x.drawImage(sImg,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),p=d.data,t=+$('sDark').value;
+  for(let i=0;i<p.length;i+=4){const v=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)<t?0:255;p[i]=p[i+1]=p[i+2]=v;p[i+3]=255;}x.putImageData(d,0,0);}
+$('sFile').onchange=async e=>{if(e.target.files[0]){sImg=await loadImage(await fileToDataURL(e.target.files[0]));sign();}};
+$('sDark').oninput=sign;
+$('sSave').onclick=()=>sImg?downloadDataUrl($('sCan').toDataURL('image/jpeg',.85),'signature.jpg'):toast('Pehle photo chunein','error');
+
+tool('namephoto','bi-person-square','Photo pe Naam + Date',inp('nFile','Passport photo','file','accept="image/*"')+inp('nName','Naam')+inp('nDate','Date','date')+'<canvas id="nCan" width="413" height="531" style="max-width:200px;border:1px solid var(--line)"></canvas><br>'+btn('nSave','JPG download (3.5 × 4.5 cm)'));
+let nImg;
+function namePhoto(){const c=$('nCan'),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,413,531);if(nImg){const k=Math.max(413/nImg.width,441/nImg.height);x.save();x.beginPath();x.rect(0,0,413,441);x.clip();x.drawImage(nImg,(413-nImg.width*k)/2,(441-nImg.height*k)/2,nImg.width*k,nImg.height*k);x.restore();}
+  x.fillStyle='#000';x.textAlign='center';x.font='bold 32px sans-serif';x.fillText($('nName').value.toUpperCase(),206,478,400);x.fillText($('nDate').value.split('-').reverse().join('-'),206,518);}
+$('nFile').onchange=async e=>{if(e.target.files[0]){nImg=await loadImage(await fileToDataURL(e.target.files[0]));namePhoto();}};
+$('nName').oninput=$('nDate').oninput=namePhoto;
+$('nSave').onclick=()=>nImg?downloadDataUrl($('nCan').toDataURL('image/jpeg',.92),'photo_naam.jpg'):toast('Pehle photo chunein','error');
+
+tool('age','bi-calendar-check','Age Calculator',inp('gDob','Janm tithi','date')+inp('gOn','Kis date tak','date',`value="${today()}"`)+'<div id="gOut" class="fw-bold"></div>');
+$('gDob').oninput=$('gOn').oninput=()=>{const a=new Date($('gDob').value),b=new Date($('gOn').value);if(!(b>=a))return $('gOut').textContent='';
+  let y=b.getUTCFullYear()-a.getUTCFullYear(),m=b.getUTCMonth()-a.getUTCMonth(),d=b.getUTCDate()-a.getUTCDate();
+  if(d<0){m--;const prev=new Date(Date.UTC(b.getUTCFullYear(),b.getUTCMonth(),0)).getUTCDate();d=b.getUTCDate()+Math.max(0,prev-a.getUTCDate());}
+  if(m<0){y--;m+=12;}$('gOut').textContent=`${y} saal ${m} mahine ${d} din`;};
+
+tool('shop','bi-shop','Dukaan Settings',inp('dName','Dukaan ka naam')+inp('dPhone','Phone')+inp('dAddr','Pata')+btn('dSave','Save')+btn('dBackup','Backup')+inp('dRestore','Backup restore karein','file','accept=".json"'));
+const s=shop();$('dName').value=s.name;$('dPhone').value=s.phone;$('dAddr').value=s.addr;
+$('dSave').onclick=()=>{save('csc_shop',{name:$('dName').value,phone:$('dPhone').value,addr:$('dAddr').value});toast('Saved');};
+$('dBackup').onclick=()=>downloadBlob(new Blob([JSON.stringify({shop:shop(),khata:load('csc_khata',[])})],{type:'application/json'}),'dukaan_backup_'+today()+'.json');
+$('dRestore').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.khata))throw 0;save('csc_shop',j.shop);save('csc_khata',j.khata.map(r=>({date:String(r.date).replace(/[^\d-]/g,''),work:String(r.work),amt:+r.amt||0,type:['in','out','udhaar'].includes(r.type)?r.type:'in'})));khata();toast('Restore ho gaya');}catch{toast('Galat backup file','error')}};
+khata();
+
+/* Resume Studio: 6 layouts x 5 colours = 30 templates */
+const LAY={Classic:'h1{text-align:center;color:C}header{text-align:center;border-bottom:3px solid C}',
+ Banner:'header{background:C;color:#fff;padding:18px}h3{color:C}',
+ Sidebar:'main{display:grid;grid-template-columns:32% 1fr;gap:18px}aside{background:C18;padding:10px}h1,h3{color:C}',
+ Right:'main{display:grid;grid-template-columns:1fr 32%;gap:18px}aside{order:2;border-left:3px solid C;padding-left:10px}h1,h3{color:C}',
+ Lines:'h1{color:C;letter-spacing:2px}h3{border-bottom:2px solid C}',
+ Boxed:'header{border:3px solid C;padding:12px}h3{background:C;color:#fff;padding:3px 8px}'};
+const COL={Blue:'#1d4ed8',Green:'#047857',Maroon:'#9f1239',Black:'#222222',Purple:'#6d28d9'};
+const F=[['Name','Rahul Kumar'],['Job title','Computer Operator'],['Contact','98XXXXXXXX | rahul@example.com | Hathras, UP'],['Objective','Mehnat aur imandari se kaam karke sanstha ko aage badhana.'],['Experience','Data Entry Operator, ABC Center (2024-2026)\nForm bharna aur record rakhna'],['Education','BA, 2024\n12th, UP Board, 2021'],['Skills','Hindi/English typing\nMS Office\nInternet'],['Personal','Pita ka naam: \nJanm tithi: \nBhasha: Hindi, English']];
+tool('resume30','bi-file-person','Resume Studio (30)','<select class="form-select mb-2" id="rTpl">'+Object.keys(LAY).flatMap(l=>Object.keys(COL).map(c=>`<option value="${l}|${c}">${l} - ${c}</option>`)).join('')+'</select>'+F.map((f,i)=>i<3?inp('r'+i,f[0]):area('r'+i,f[0],3)).join('')+inp('rPhoto','Photo (optional)','file','accept="image/*"')+'<div class="small-note mb-2">Preview par bhi seedha likh sakte hain. Form badalne par preview dobara banta hai.</div><iframe id="rView" style="width:100%;height:520px;background:#fff;border:1px solid var(--line)"></iframe>'+btn('rPrint','Print / PDF save'));
+let rImg='';
+function resume(){
+  const [l,c]=$('rTpl').value.split('|'),v=i=>esc($('r'+i).value).replace(/\n/g,'<br>'),sec=i=>v(i)?`<h3>${F[i][0]}</h3><p>${v(i)}</p>`:'';
+  $('rView').srcdoc=`<meta charset="utf-8"><style>*{-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;background:#fff;color:#111;font-size:13px;line-height:1.5}h1{margin:0}img{width:90px;height:115px;object-fit:cover;float:right}header{overflow:hidden}${LAY[l].replaceAll('C',COL[c])}</style><body contenteditable><header>${rImg?`<img src="${rImg}">`:''}<h1>${v(0)}</h1><div>${v(1)}</div><div>${v(2)}</div></header><main><aside>${sec(6)}${sec(7)}</aside><section>${sec(3)}${sec(4)}${sec(5)}</section></main></body>`;
+}
+F.forEach((f,i)=>{$('r'+i).value=f[1];$('r'+i).oninput=resume;});
+$('rTpl').onchange=resume;
+$('rPhoto').onchange=async e=>{if(e.target.files[0]){rImg=await fileToDataURL(e.target.files[0]);resume();}};
+$('rPrint').onclick=()=>{const w=$('rView').contentWindow;w.focus();w.print();};
+resume();
+
+tool('links','bi-link-45deg','Sarkari Website Links','<div class="row g-2">'+[
+['Aadhaar','myaadhaar.uidai.gov.in'],['PAN / Income Tax','www.incometax.gov.in'],['Voter Services','voters.eci.gov.in'],['Ayushman Card','beneficiary.nha.gov.in'],['UP e-District (Aay, Jati, Niwas)','edistrict.up.gov.in'],['UP Ration Card','fcs.up.gov.in/FoodPortal.aspx'],['UP Bhulekh (Khatauni)','upbhulekh.gov.in'],['UP Scholarship','scholarship.up.gov.in'],['UP Pension','sspy-up.gov.in'],['PM Kisan','pmkisan.gov.in'],['e-Shram','eshram.gov.in'],['EPFO','www.epfindia.gov.in'],['Passport','www.passportindia.gov.in'],['Parivahan / DL','parivahan.gov.in'],['DigiLocker','www.digilocker.gov.in'],['UMANG','web.umang.gov.in'],['Jansunwai (Shikayat)','jansunwai.up.nic.in'],['Railway Ticket','www.irctc.co.in'],['Sarkari Yojana khoj','www.myscheme.gov.in'],['CSC Digital Seva','digitalseva.csc.gov.in']
+].map(([n,u])=>`<div class="col-sm-6"><a class="btn btn-outline-soft w-100 text-start" target="_blank" rel="noopener" href="https://${u}">${n}<br><small>${u}</small></a></div>`).join('')+'</div>');
+
+/* Top job navbar + admin-updated job list */
+const PORTALS=[['SSC','ssc.gov.in'],['UPSSSC','upsssc.gov.in'],['UP Police','uppbpb.gov.in'],['Railway','www.rrbapply.gov.in'],['Bank IBPS','www.ibps.in'],['UPSC','upsconline.nic.in'],['UPPSC','uppsc.up.nic.in'],['Post GDS','indiapostgdsonline.gov.in'],['Army','joinindianarmy.nic.in'],['Sewayojan','sewayojan.up.nic.in']];
+const link=(t,u)=>`<a class="btn btn-sm btn-outline-soft" style="white-space:nowrap" target="_blank" rel="noopener" href="${esc(u)}">${esc(t)}</a>`;
+tool('jobs','bi-briefcase','Nayi Bharti / Apply','<div id="jobList">Abhi koi nayi bharti nahi jodi gayi. Upar ke portal se dekhein.</div>');
+document.querySelector('.topbar').insertAdjacentHTML('afterend',`<nav aria-label="Job links" style="display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line)"><button type="button" class="btn btn-sm btn-marigold" style="white-space:nowrap" id="navJobs">Nayi Bharti</button>${PORTALS.map(p=>link(p[0],'https://'+p[1])).join('')}</nav>`);
+$('navJobs').onclick=()=>goToTool('jobs');
+function showJobs(data){
+  const list=Object.values(data||{}).filter(j=>j&&/^https:\/\//.test(j.url)&&(!j.last||j.last>=today())).sort((a,b)=>b.added-a.added);
+  $('navJobs').textContent=`Nayi Bharti (${list.length})`;
+  $('jobList').innerHTML=list.map(j=>`<div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-2"><div><b>${esc(j.title)}</b><br><small>Last date: ${j.last?esc(j.last.split('-').reverse().join('-')):'site par dekhein'}</small></div>${link('Apply',j.url)}</div>`).join('')||'Abhi koi nayi bharti nahi hai.';
+}
+showJobs(load('csc_jobs',{}));
+try{firebase.auth().onAuthStateChanged(u=>{if(u)firebase.database().ref('jobs').on('value',x=>{save('csc_jobs',x.val()||{});showJobs(x.val());},()=>toast('Job list load nahi hui','error'));});}catch(e){console.warn(e)}
+})();

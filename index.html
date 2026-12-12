@@ -584,10 +584,11 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               <div class="panel-title"><i class="bi bi-card-list"></i> Document Type</div>
               <select class="form-select mb-3" id="docType">
                 <option value="idcard" data-ar="1.586">National ID Card</option>
+                <option value="aadhaar" data-ar="1.586">Aadhaar Card</option>
                 <option value="pan" data-ar="1.586">PAN Card</option>
-                <option value="voter" data-ar="1.42">Voter ID</option>
+                <option value="voter" data-ar="1.586">Voter ID</option>
                 <option value="ayushman" data-ar="1.586">Ayushman Card</option>
-                <option value="dl" data-ar="1.6">Driving Licence</option>
+                <option value="dl" data-ar="1.586">Driving Licence</option>
                 <option value="idstrip" data-ar="3.0909">ID Strip 6.8 × 2.2 cm</option>
                 <option value="other" data-ar="1.5">Other ID</option>
                 <option value="custom" data-ar="0">Custom Document (free)</option>
@@ -597,7 +598,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               <div class="drop-zone" id="cutterDrop">
                 <i class="bi bi-cloud-arrow-up"></i>
                 <p>Drag &amp; drop image/PDF or <strong>Choose File</strong><br><span class="small-note">फोटो अपलोड करें</span></p>
-                <input type="file" id="cutterInput" accept="image/*,.pdf" hidden capture="environment">
+                <input type="file" id="cutterInput" accept="image/*,.pdf" hidden>
               </div>
 
               <div class="mt-3 d-none" id="cutterModePanel">
@@ -608,11 +609,14 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
                 </div>
 
                 <div id="autoControls">
+                  <button type="button" class="btn btn-marigold btn-sm w-100 mb-2" id="pdfCardBtn">PDF se Front + Back kaatein</button>
+                  <div class="small-note mb-2">Card sahi na kate to Manual me box lagakar "Front set" / "Back set" dabayein. Agli baar wahi jagah se katega.</div>
                   <button class="btn btn-teal btn-sm w-100 mb-2" id="autoDetectBtn"><i class="bi bi-magic"></i> Auto Detect &amp; Crop (One Click)</button>
                   <div class="small-note mb-2">Detects the document edges by contrast/border analysis, snaps to the selected document's aspect ratio and removes extra background automatically. Fine-tune manually if needed.</div>
                 </div>
 
                 <div id="manualControls" class="d-none">
+                  <div class="d-flex gap-2 mb-2"><button type="button" class="btn btn-teal btn-sm flex-fill" id="setFront">Front set</button><button type="button" class="btn btn-teal btn-sm flex-fill" id="setBack">Back set</button></div>
                   <label class="form-label">Zoom</label>
                   <div class="range-row mb-2"><input type="range" class="form-range" id="cropZoom" min="-1" max="1" step="0.05" value="0"><span class="val" id="cropZoomVal">0</span></div>
                   <label class="form-label">Rotate</label>
@@ -652,6 +656,13 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="panel mt-3 d-none" id="pairWrap">
+          <div class="panel-title">Front + Back</div>
+          <div class="d-flex flex-wrap gap-2 mb-2"><img id="pairF" style="width:47%;border:1px solid var(--line)"><img id="pairB" style="width:47%;border:1px solid var(--line)"></div>
+          <button type="button" class="btn btn-marigold btn-sm me-2" id="pairPrint">Asli size me print</button>
+          <button type="button" class="btn btn-teal btn-sm" id="pairPdf">A4 PDF</button>
         </div>
 
         <!-- A4 arrange panel for the cropped document -->
@@ -1838,6 +1849,15 @@ function canvasToBlob(canvas, type, quality){
   return new Promise(resolve=>canvas.toBlob(resolve, type, quality));
 }
 
+function printDoc(html,page){
+  const f=document.createElement('iframe'); f.style.cssText='position:fixed;width:0;height:0;border:0';
+  document.body.appendChild(f); const d=f.contentDocument;
+  d.open(); d.write('<style>@page{'+page+'}body{margin:0;font-family:sans-serif;color:#000}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #999;padding:4px;text-align:left}</style>'+html); d.close();
+  setTimeout(()=>{f.contentWindow.focus(); f.contentWindow.print(); setTimeout(()=>f.remove(),60000);},500);
+}
+function printExact(src,widthMm,orient='portrait',margin=10){
+  printDoc(`<img src="${src}" style="width:${widthMm}mm;display:block">`,`size:A4 ${orient};margin:${margin}mm`);
+}
 function printImages(dataUrls){
   const area = document.getElementById('printArea');
   area.innerHTML = dataUrls.map(url=>`<img src="${url}" style="max-width:100%; height:auto; display:block; margin:0 auto 10mm; page-break-after:always;">`).join('');
@@ -2034,12 +2054,18 @@ function wireDrop(dropEl, inputEl, onFiles){
   wireDrop(document.getElementById('cutterDrop'), document.getElementById('cutterInput'), async (files)=>{
     const file = files[0];
     originalFileName = file.name.replace(/\.[^.]+$/, '');
+    document.getElementById('pairWrap').classList.add('d-none');
     if(file.type === 'application/pdf'){
       toast('Rendering first page of PDF…','info');
       const buf = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+      const task = pdfjsLib.getDocument({data:buf});
+      task.onPassword = (update, reason)=>{
+        const p = prompt(reason===2 ? 'Galat password. Dobara likhein:' : 'PDF ka password likhein:');
+        if(p===null) task.destroy(); else update(p);
+      };
+      const pdf = await task.promise;
       const page = await pdf.getPage(1);
-      const viewport = page.getViewport({scale:2});
+      const viewport = page.getViewport({scale:4});
       const c = document.createElement('canvas'); c.width=viewport.width; c.height=viewport.height;
       await page.render({canvasContext:c.getContext('2d'), viewport}).promise;
       buildStageImage(c.toDataURL('image/png'));
@@ -2049,6 +2075,43 @@ function wireDrop(dropEl, inputEl, onFiles){
     }
     toast('Document loaded. Choose Auto or Manual cutter.','success');
   });
+
+  /* PDF card cut: boxes are fractions of page [x,y,w,h]. Aadhaar default is an estimate. */
+  const boxKey = ()=>'csc_box_'+document.getElementById('docType').value;
+  function getBoxes(){
+    let saved={}; try{ saved=JSON.parse(localStorage.getItem(boxKey()))||{}; }catch{}
+    const def = document.getElementById('docType').value==='aadhaar' ? {f:[.07,.715,.425,.19], b:[.505,.715,.425,.19]} : {};
+    return {...def, ...saved};
+  }
+  function saveBox(side){
+    if(!cropper) return;
+    const d=cropper.getData(), n=cropper.getImageData();
+    if(d.rotate%360) return toast('Rotate 0 rakhkar set karein','error');
+    let saved={}; try{ saved=JSON.parse(localStorage.getItem(boxKey()))||{}; }catch{}
+    saved[side]=[d.x/n.naturalWidth, d.y/n.naturalHeight, d.width/n.naturalWidth, d.height/n.naturalHeight];
+    localStorage.setItem(boxKey(), JSON.stringify(saved));
+    toast((side==='f'?'Front':'Back')+' ki jagah save ho gayi');
+  }
+  document.getElementById('setFront').onclick=()=>saveBox('f');
+  document.getElementById('setBack').onclick=()=>saveBox('b');
+  document.getElementById('pdfCardBtn').onclick=async ()=>{
+    const src=document.getElementById('cutterImgEl'), boxes=getBoxes();
+    if(!src || !boxes.f || !boxes.b) return toast('Pehle Manual me Front aur Back set karein','info');
+    const im=await loadImage(src.src);
+    const cut=([x,y,w,h])=>{ const c=document.createElement('canvas'); c.width=1011; c.height=638;
+      c.getContext('2d').drawImage(im,x*im.width,y*im.height,w*im.width,h*im.height,0,0,1011,638); return c.toDataURL('image/png'); };
+    document.getElementById('pairF').src=cut(boxes.f);
+    document.getElementById('pairB').src=cut(boxes.b);
+    document.getElementById('pairWrap').classList.remove('d-none');
+  };
+  const pairSrc = id=>document.getElementById(id).src;
+  document.getElementById('pairPrint').onclick=()=>printDoc(['pairF','pairB'].map(i=>`<img src="${pairSrc(i)}" style="width:85.6mm;height:53.98mm;margin-right:4mm;outline:1px solid #999">`).join(''),'size:A4;margin:10mm');
+  document.getElementById('pairPdf').onclick=()=>{
+    const pdf=new jsPDF('p','mm','a4');
+    pdf.addImage(pairSrc('pairF'),'PNG',15,15,85.6,53.98);
+    pdf.addImage(pairSrc('pairB'),'PNG',105,15,85.6,53.98);
+    pdf.save(originalFileName+'_front_back.pdf');
+  };
 
   /* ---- Improved auto edge detection: samples ALL FOUR border edges,
      builds a robust bg reference (median of edge pixels), then finds the
@@ -2138,7 +2201,18 @@ function wireDrop(dropEl, inputEl, onFiles){
   }
   document.getElementById('autoDetectBtn').addEventListener('click', autoDetectAndCrop);
 
-  function showCutterResult(dataUrl){
+  async function showCutterResult(dataUrl){
+    const size=currentDocSizeCm();
+    if(size){ // exact print size at 300 DPI
+      const im=await loadImage(dataUrl), c=document.createElement('canvas');
+      c.width=Math.round(size.w/2.54*300); c.height=Math.round(size.h/2.54*300);
+      const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.imageSmoothingQuality='high';
+      const off=Math.abs((im.width/im.height)/(c.width/c.height)-1);
+      const k=Math.min(c.width/im.width,c.height/im.height);
+      const w=off<0.04?c.width:im.width*k, h=off<0.04?c.height:im.height*k;
+      x.drawImage(im,(c.width-w)/2,(c.height-h)/2,w,h);
+      dataUrl=c.toDataURL('image/png');
+    }
     document.getElementById('cutterResultWrap').classList.remove('d-none');
     document.getElementById('cutterA4Wrap').classList.remove('d-none');
     document.getElementById('cutterResultImg').src = dataUrl;
@@ -2178,14 +2252,8 @@ function wireDrop(dropEl, inputEl, onFiles){
   function currentDocSizeCm(){
     // returns {w,h} in cm for the currently selected doc type, or null if free/custom
     const val = document.getElementById('docType').value;
-    const SIZES_CM = {
-      idcard: [8.56, 5.4],
-      pan:    [8.56, 5.4],
-      voter:  [8.6, 5.4],
-      ayushman:[8.56, 5.4],
-      dl:     [8.56, 5.35],
-      idstrip:[6.8, 2.2]
-    };
+    const ID1=[8.56,5.398];
+    const SIZES_CM={idcard:ID1,aadhaar:ID1,pan:ID1,voter:ID1,ayushman:ID1,dl:ID1,idstrip:[6.8,2.2]};
     return SIZES_CM[val] ? {w:SIZES_CM[val][0], h:SIZES_CM[val][1]} : null;
   }
 
@@ -2199,9 +2267,10 @@ function wireDrop(dropEl, inputEl, onFiles){
     const copies = parseInt(document.getElementById('cutterA4Copies').value);
     const orient = document.getElementById('cutterA4Orientation').value;
 
-    const w = orient==='portrait' ? 420 : 594;
-    const h = orient==='portrait' ? 594 : 420;
+    const w = orient==='portrait' ? 2480 : 3508;
+    const h = orient==='portrait' ? 3508 : 2480;
     cutterA4Canvas.width = w; cutterA4Canvas.height = h;
+    cutterA4Canvas.style.maxWidth='100%'; cutterA4Canvas.style.width=(orient==='portrait'?420:594)+'px'; cutterA4Canvas.style.height='auto';
 
     cutterA4Ctx.fillStyle = '#ffffff';
     cutterA4Ctx.fillRect(0,0,w,h);
@@ -2230,9 +2299,15 @@ function wireDrop(dropEl, inputEl, onFiles){
         cutterA4Ctx.drawImage(img, x, margin * mmToPx, targetW, targetH);
         cutterA4Ctx.drawImage(img, x, h - targetH - (margin * mmToPx), targetW, targetH);
       } else {
-        for(let i=0; i<copies; i++){
-          let currY = y + i * (targetH + gap * mmToPx);
-          if(currY + targetH <= h) cutterA4Ctx.drawImage(img, x, currY, targetW, targetH);
+        const g=gap*mmToPx, m=margin*mmToPx;
+        const cols=Math.max(1,Math.min(copies,Math.floor((w-2*m+g)/(targetW+g))));
+        const rows=Math.ceil(copies/cols), blockH=rows*targetH+(rows-1)*g;
+        const x0=(w-(cols*targetW+(cols-1)*g))/2;
+        const y0=pos==='center'?(h-blockH)/2:pos==='bottom'?h-blockH-m:m;
+        cutterA4Ctx.strokeStyle='#999'; cutterA4Ctx.lineWidth=2;
+        for(let i=0;i<copies;i++){
+          const cx=x0+(i%cols)*(targetW+g), cy=y0+Math.floor(i/cols)*(targetH+g);
+          if(cy+targetH<=h){ cutterA4Ctx.drawImage(img,cx,cy,targetW,targetH); cutterA4Ctx.strokeRect(cx,cy,targetW,targetH); }
         }
       }
     };
@@ -2254,16 +2329,19 @@ function wireDrop(dropEl, inputEl, onFiles){
   });
   document.getElementById('cutterPrintBtn').addEventListener('click', ()=>{
     const imgEl = document.getElementById('cutterResultImg');
-    if(imgEl.src) printImages([imgEl.src]);
+    if(!imgEl.src) return;
+    const z=currentDocSizeCm();
+    printExact(imgEl.src, z? z.w*10 : 180);
   });
   document.getElementById('cutterA4DownloadBtn').addEventListener('click', ()=>{
-    const pdf = new jsPDF('p','mm','a4');
-    pdf.addImage(cutterA4Canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+    const land=cutterA4Canvas.width>cutterA4Canvas.height;
+    const pdf = new jsPDF(land?'l':'p','mm','a4');
+    pdf.addImage(cutterA4Canvas.toDataURL('image/jpeg',0.95), 'JPEG', 0, 0, land?297:210, land?210:297);
     pdf.save(`${originalFileName}_A4.pdf`);
     toast('A4 PDF downloaded — the ID prints at its exact real-world size.','success');
   });
   document.getElementById('cutterA4PrintBtn').addEventListener('click', ()=>{
-    printImages([cutterA4Canvas.toDataURL('image/png')]);
+    const c=cutterA4Canvas; printExact(c.toDataURL('image/png'), c.width>c.height?297:210, c.width>c.height?'landscape':'portrait', 0);
   });
 })();
 
@@ -3226,5 +3304,6 @@ const NK='csc_daily_notes_v1';if(D('dnotesText'))D('dnotesText').value=localStor
   $('langVoice').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Voice typing is not supported in this browser','error');const r=new SR();r.lang=mode==='hien'?'hi-IN':'en-IN';r.continuous=false;r.interimResults=false;r.onresult=e=>{$('langInput').value=e.results[0][0].transcript;convert()};r.onerror=()=>toast('Voice typing failed','error');r.start();$('langStatus').textContent='Listening… speak now.'};setMode('hinglish');
 })();
 </script>
+<script src="csc-pro.js"></script>
 </body>
 </html>

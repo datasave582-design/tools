@@ -113,6 +113,18 @@ window.addEventListener('DOMContentLoaded',()=>{
     $("adminStatus").textContent=u?'SIGNED IN: '+u.email:'Not signed in';
   });
 });
+
+// New job entry
+document.body.insertAdjacentHTML('beforeend','<h3>Nayi Bharti jodein</h3><input id="jT" placeholder="Bharti ka naam"> <input id="jU" placeholder="Apply page link (https://...)"> <label>Last date <input id="jL" type="date"></label> <button id="jAdd">Publish</button>');
+$('jAdd').onclick=async()=>{
+  try{
+    await requireAdmin();
+    const title=$('jT').value.trim(), url=$('jU').value.trim();
+    if(!title||!url.startsWith('https://')) throw new Error('Naam aur https:// wala link bharein.');
+    await set(ref(db,'jobs/j'+Date.now()),{title,url,last:$('jL').value,added:Date.now()});
+    $('jT').value=$('jU').value=$('jL').value=''; out('Bharti publish ho gayi.');
+  }catch(e){fail(e)}
+};
 </script>
 <style>
 *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#eef2f7;color:#172033;margin:0;padding:24px}.card{max-width:900px;margin:auto;background:#fff;padding:26px;border-radius:20px;box-shadow:0 20px 60px #0f172a18;border:1px solid #e2e8f0}h1{margin-top:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #d6deea;background:#fff;color:#172033;box-sizing:border-box}button{background:#2563eb;color:#fff;border:0;cursor:pointer;font-weight:700}button:disabled{opacity:.6;cursor:not-allowed}.danger{background:#dc2626}.green{background:#059669}.secondary{background:#475569}.muted{color:#64748b;font-size:13px}.status{padding:11px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;margin:12px 0}.out{white-space:pre-wrap;background:#0f172a;color:#dbeafe;padding:15px;border-radius:10px;margin-top:15px;min-height:80px}.note{background:#eff6ff;padding:13px;border-radius:12px;font-size:13px;line-height:1.55;border:1px solid #bfdbfe}hr{border:0;border-top:1px solid #e5e7eb;margin:22px 0}@media(max-width:650px){.grid{grid-template-columns:1fr}body{padding:12px}.card{padding:18px}}
