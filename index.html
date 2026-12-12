@@ -390,6 +390,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
 #cscLicenseStatus{font-size:12px;margin-top:8px;min-height:18px}
 </style>
   <script src="firebase-config.js"></script>
+  <script src="plans.js"></script>
 </head>
 <body>
 
@@ -450,6 +451,7 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
     }
     localStorage.setItem('csc_spark_license_uid',user.uid);
     localStorage.setItem('csc_spark_license_id',lic.licenseId||'');
+    await CSCPlans.apply(lic.plan,db);
     statusEl.textContent='License active: '+(lic.licenseId||'Licensed');
     grant();
   }
@@ -1782,8 +1784,23 @@ html[data-theme="dark"] .gate-trial-badge{color:var(--teal);}
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <script type="module">
-  import { removeBackground } from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
-  window.CSCRemoveBackground = removeBackground;
+  const SRC=['https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm','https://esm.sh/@imgly/background-removal@1.7.0'];
+  let lib;
+  async function engine(){
+    for(const u of SRC){ if(lib) break; try{lib=await import(u)}catch(e){console.warn(u,e)} }
+    if(!lib) throw new Error('AI engine load nahi hua');
+    return lib.removeBackground;
+  }
+  // badi photo chhoti karo (phone/PC hang na ho); bhaari model fail ho to halka model
+  window.CSCRemoveBackground = async (input,cfg={})=>{
+    const run=await engine();
+    if(input instanceof Blob){
+      const b=await createImageBitmap(input), k=Math.min(1,2000/Math.max(b.width,b.height));
+      if(k<1){const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);input=await new Promise(r=>c.toBlob(r,'image/png'));}
+    }
+    try{return await run(input,{...cfg,model:'isnet_fp16'})}
+    catch(e){console.warn(e);return run(input,{...cfg,model:'isnet_quint8'})}
+  };
 </script>
 
 <script>
@@ -2390,9 +2407,9 @@ function wireDrop(dropEl, inputEl, onFiles){
   function spinnerHide(){ spinner.classList.add('d-none'); }
 
   function snapshot(){
-    if(!canvas.width || !canvas.height) return;
+    if(!cutoutCanvas) return;
     try{
-      const data = ctx.getImageData(0,0,canvas.width,canvas.height);
+      const data = cutoutCanvas.getContext('2d').getImageData(0,0,cutoutCanvas.width,cutoutCanvas.height);
       undo.push(data); if(undo.length>8) undo.shift(); redo=[];
     }catch(e){ console.warn('Snapshot skipped',e); }
   }
@@ -2420,7 +2437,7 @@ function wireDrop(dropEl, inputEl, onFiles){
   }
 
   function setCutoutFromImageData(data){
-    cutoutCanvas=document.createElement('canvas');cutoutCanvas.width=canvas.width;cutoutCanvas.height=canvas.height;
+    cutoutCanvas=document.createElement('canvas');cutoutCanvas.width=data.width;cutoutCanvas.height=data.height;
     cutoutCanvas.getContext('2d').putImageData(data,0,0);
   }
 
@@ -2429,6 +2446,8 @@ function wireDrop(dropEl, inputEl, onFiles){
   wireDrop($('bgDrop'),$('bgInput'),async files=>{
     const file=files[0]; if(!file || !file.type.startsWith('image/')) return toast('Please select a valid image','error');
     originalFile=file; originalImg=await fileToImage(file);
+    const k=Math.min(1,2000/Math.max(originalImg.width,originalImg.height));
+    if(k<1){const c=document.createElement('canvas');c.width=Math.round(originalImg.width*k);c.height=Math.round(originalImg.height*k);c.getContext('2d').drawImage(originalImg,0,0,c.width,c.height);originalImg=c;}
     canvas.width=originalImg.width;canvas.height=originalImg.height;
     ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(originalImg,0,0);
     cutoutCanvas=document.createElement('canvas');cutoutCanvas.width=canvas.width;cutoutCanvas.height=canvas.height;
@@ -2466,7 +2485,7 @@ function wireDrop(dropEl, inputEl, onFiles){
       URL.revokeObjectURL(url);
       // saaf kinare: halki parchhai hatao, pakke hisse ko pura rakho
       const cc=cutoutCanvas.getContext('2d'), d=cc.getImageData(0,0,cutoutCanvas.width,cutoutCanvas.height);
-      for(let i=3;i<d.data.length;i+=4) d.data[i]=Math.max(0,Math.min(255,(d.data[i]-30)*255/195));
+      for(let i=3;i<d.data.length;i+=4) d.data[i]=Math.max(0,Math.min(255,(d.data[i]-12)*255/228));
       cc.putImageData(d,0,0);
       selectedBg='transparent';
       document.querySelectorAll('.bg-bg-choice').forEach(b=>b.classList.toggle('active',b.dataset.bg==='transparent'));
@@ -2519,7 +2538,7 @@ function wireDrop(dropEl, inputEl, onFiles){
     }
     c.restore();renderComposite();
   }
-  function start(e){if(!cutoutCanvas)return;e.preventDefault();drawing=true;const p=getPoint(e);brushAt(p.x,p.y);}
+  function start(e){if(!cutoutCanvas||compareOriginal)return;e.preventDefault();drawing=true;const p=getPoint(e);brushAt(p.x,p.y);}
   function move(e){if(!drawing)return;e.preventDefault();const p=getPoint(e);brushAt(p.x,p.y);}
   function end(){if(drawing){drawing=false;snapshot();}}
   canvas.addEventListener('mousedown',start);canvas.addEventListener('mousemove',move);canvas.addEventListener('mouseup',end);canvas.addEventListener('mouseleave',end);
@@ -2527,7 +2546,7 @@ function wireDrop(dropEl, inputEl, onFiles){
 
   $('bgEraserBtn').onclick=()=>{mode='erase';$('bgEraserBtn').className='btn btn-marigold btn-sm';$('bgRestoreBtn').className='btn btn-outline-soft btn-sm';};
   $('bgRestoreBtn').onclick=()=>{mode='restore';$('bgRestoreBtn').className='btn btn-marigold btn-sm';$('bgEraserBtn').className='btn btn-outline-soft btn-sm';};
-  $('bgUndoBtn').onclick=()=>{if(undo.length>1){redo.push(undo.pop());restoreState(undo[undo.length-1]);setCutoutFromImageData(undo[undo.length-1]);renderComposite();}};
+  $('bgUndoBtn').onclick=()=>{if(undo.length>1){redo.push(undo.pop());setCutoutFromImageData(undo[undo.length-1]);renderComposite();}};
   $('bgRedoBtn').onclick=()=>{if(redo.length){const st=redo.pop();undo.push(st);setCutoutFromImageData(st);renderComposite();}};
 
   $('bgBrushSize').oninput=e=>$('bgBrushSizeVal').textContent=e.target.value;

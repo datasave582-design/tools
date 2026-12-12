@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CSC Suite — Firebase Admin</title>
 <script src="./firebase-config.js"></script>
+<script src="./plans.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
@@ -67,21 +68,20 @@ async function saveLicense(){
     const email=$("email").value.trim();
     const licenseId=$("licenseId").value.trim();
     const plan=$("plan").value;
-    const days=Number($("days").value||0);
+    const parentUid=$("parentUid").value.trim();
     if(!uid||!licenseId) throw new Error('Customer Firebase UID and License ID are required.');
-    if(plan!=='lifetime' && (!Number.isFinite(days)||days<1)) throw new Error('Enter valid license days.');
-    const expiryAt=plan==='lifetime'?0:Date.now()+days*86400000;
-    await set(ref(db,'licenses/'+uid),{
-      licenseId,email,plan,
-      days:plan==='lifetime'?0:days,
-      expiryAt,
-      status:'active',
-      activeDeviceId:null,
-      activatedAt:null,
-      createdAt:Date.now(),
-      updatedAt:Date.now()
-    });
-    out('License saved successfully.\nCustomer UID: '+uid+'\nLicense ID: '+licenseId+'\nExpiry: '+(expiryAt?new Date(expiryAt).toLocaleString('en-IN'):'Lifetime'));
+    const cat=window.CSCPlans.merge((await get(ref(db,'plans'))).val()), p=cat[plan];
+    const days=plan==='lifetime'?0:p?p.years*365:Number($("days").value||0);
+    if(plan!=='lifetime' && !(days>=1)) throw new Error('Enter valid license days.');
+    if(parentUid){
+      const first=(await get(ref(db,'licenses/'+parentUid))).val();
+      if(parentUid===uid||!first||first.status!=='active'||first.parentUid) throw new Error('Pehle device ka active license UID dalein.');
+      if(first.plan!==plan) throw new Error('Dusre device ka plan pehle jaisa hona chahiye: '+first.plan);
+    }
+    const amount=p?Math.round(p.price*(parentUid?(100-cat.discount)/100:1)):null;
+    const expiryAt=days?Date.now()+days*86400000:0;
+    await set(ref(db,'licenses/'+uid),{licenseId,email,plan,days,expiryAt,amount,parentUid:parentUid||null,status:'active',activeDeviceId:null,activatedAt:null,createdAt:Date.now(),updatedAt:Date.now()});
+    out('License saved.\nUID: '+uid+'\nLicense ID: '+licenseId+(amount!==null?'\nLene hain: ₹'+amount:'')+'\nExpiry: '+(expiryAt?new Date(expiryAt).toLocaleDateString('en-IN'):'Lifetime'));
   }catch(e){fail(e)}
 }
 
@@ -101,7 +101,29 @@ async function manage(action){
   }catch(e){fail(e)}
 }
 
+function drawPlans(d){
+  const {F,IDS}=window.CSCPlans;
+  $('disc').value=d.discount;
+  $('planBox').innerHTML=IDS.map(i=>`<fieldset data-p="${i}"><legend>${i.toUpperCase()}</legend><div class="grid"><label>Naam<input class="pn"></label><label>Daam ₹<input class="pp" type="number" min="1"></label><label>Saal<input class="py" type="number" min="1"></label></div><div class="grid">${Object.entries(F).map(([k,v])=>`<label><input type="checkbox" style="width:auto" value="${k}" ${d[i].features[k]?'checked':''}> ${v}</label>`).join('')}</div></fieldset>`).join('');
+  IDS.forEach(i=>{const q=c=>document.querySelector(`[data-p="${i}"] ${c}`);q('.pn').value=d[i].name;q('.pp').value=d[i].price;q('.py').value=d[i].years;});
+}
+async function savePlans(){
+  try{
+    await requireAdmin();
+    const d={discount:Number($('disc').value)};
+    if(!(d.discount>=0&&d.discount<=90)) throw new Error('Chhoot 0 se 90 % rakhein.');
+    for(const el of document.querySelectorAll('[data-p]')){
+      const p={name:el.querySelector('.pn').value.trim(),price:Number(el.querySelector('.pp').value),years:Number(el.querySelector('.py').value),features:Object.fromEntries([...el.querySelectorAll(':checked')].map(c=>[c.value,true]))};
+      if(!p.name||!(p.price>0)||!(p.years>0)||!Object.keys(p.features).length) throw new Error('Har plan me naam, daam, saal aur kam se kam 1 tool chahiye.');
+      d[el.dataset.p]=p;
+    }
+    await set(ref(db,'plans'),d); out('Plans save ho gaye.');
+  }catch(e){fail(e)}
+}
+
 window.addEventListener('DOMContentLoaded',()=>{
+  drawPlans(window.CSCPlans.merge());
+  $('planSave').addEventListener('click',savePlans);
   $("login").addEventListener('click',login);
   $("logout").addEventListener('click',async()=>{try{await signOut(auth);out('Signed out.');$("adminStatus").textContent='Not signed in';}catch(e){fail(e)}});
   $("save").addEventListener('click',saveLicense);
@@ -111,6 +133,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   $("unblock").addEventListener('click',()=>manage('unblock'));
   onAuthStateChanged(auth,u=>{
     $("adminStatus").textContent=u?'SIGNED IN: '+u.email:'Not signed in';
+    if(u) get(ref(db,'plans')).then(x=>drawPlans(window.CSCPlans.merge(x.val()))).catch(fail);
   });
 });
 
@@ -140,13 +163,16 @@ $('jAdd').onclick=async()=>{
 <hr>
 <input id="uid" placeholder="Customer Firebase UID"><input id="email" type="email" placeholder="Customer email">
 <input id="licenseId" placeholder="License ID e.g. CSC-2026-001">
-<div class="grid"><select id="plan"><option value="lifetime">Lifetime</option><option value="yearly">1 Year</option><option value="custom">Custom Days</option></select><input id="days" type="number" min="1" value="30" placeholder="Days"></div>
+<div class="grid"><select id="plan"><option value="basic">Basic</option><option value="standard">Standard</option><option value="pro">Pro</option><option value="lifetime">Lifetime</option><option value="custom">Custom Days</option></select><input id="days" type="number" min="1" value="30" placeholder="Days"></div>
+<input id="parentUid" placeholder="Dusra device? Pehle device wale account ka UID (warna khali chhodein)">
 <button id="save" class="green">Create / Update License</button>
 <hr>
 <input id="manageUid" placeholder="Customer UID for management">
 <div class="grid"><button id="load" class="secondary">View License</button><button id="reset" class="secondary">Reset Device</button></div>
 <div class="grid"><button id="block" class="danger">Block License</button><button id="unblock" class="green">Unblock License</button></div>
 <div id="out" class="out">Ready.</div>
+<hr><h3>Plan Edit karein</h3>
+<div id="planBox"></div><label>Dusre device par chhoot % <input id="disc" type="number" min="0" max="90"></label><button id="planSave" class="green">Plans Save</button>
 <p class="muted">Developer contact: +91 93238 838</p>
 </div>
 </body>

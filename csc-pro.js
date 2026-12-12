@@ -141,14 +141,16 @@ document.getElementById('cscGateForm')?.addEventListener('submit',()=>{clearTime
 /* UPI plan QR. Daam aur WhatsApp number yahan badlein. */
 (function(){
 const UPI='Rishabhsisodiya@ybl', NAME='Rishabh', WHATSAPP=''; // 91 ke saath 12 ank
-const PLANS=[['1 Saal',999],['Lifetime',2499]];
 function mount(box,id){
   if(!box) return;
-  box.insertAdjacentHTML('beforeend',`<div class="mt-3 text-center"><b>Plan kharidein (UPI)</b><div class="d-flex gap-2 mt-2">${PLANS.map((p,i)=>`<button type="button" class="btn btn-outline-soft btn-sm flex-fill" data-plan="${i}">${p[0]} ₹${p[1]}</button>`).join('')}</div><div id="${id}" class="mt-2"></div></div>`);
-  const out=document.getElementById(id);
-  out.parentElement.addEventListener('click',e=>{
+  box.insertAdjacentHTML('beforeend',`<div class="mt-3 text-center"><b>Plan kharidein (UPI)</b><p class="small-note mb-1">6 mahine support free. Uske baad dikkat hone par visit charge lagega.</p><label class="d-block small"><input type="checkbox" class="second"> Same dukaan ka dusra device</label><div class="d-flex gap-2 mt-2 btns"></div><div id="${id}" class="mt-2"></div></div>`);
+  const wrap=box.lastElementChild, out=document.getElementById(id), second=wrap.querySelector('.second');
+  const price=p=>second.checked?Math.round(p.price*(100-CSCPlans.get().discount)/100):p.price;
+  const draw=()=>{out.innerHTML='';wrap.querySelector('.btns').innerHTML=CSCPlans.IDS.map(i=>{const p=CSCPlans.get()[i];return `<button type="button" class="btn btn-outline-soft btn-sm flex-fill" data-plan="${i}">${p.name}<br>₹${price(p)} / ${p.years} saal</button>`}).join('');};
+  second.onchange=draw; draw(); CSCPlans.refresh(firebase.database()).then(draw);
+  wrap.addEventListener('click',e=>{
     const b=e.target.closest('[data-plan]'); if(!b) return;
-    const [plan,amt]=PLANS[b.dataset.plan];
+    const p=CSCPlans.get()[b.dataset.plan], amt=price(p), plan=p.name+(second.checked?' (2nd device)':'');
     const link=`upi://pay?pa=${encodeURIComponent(UPI)}&pn=${encodeURIComponent(NAME)}&am=${amt}&cu=INR&tn=${encodeURIComponent('CSC Suite '+plan)}`;
     out.innerHTML=`<div style="background:#fff;padding:12px;display:inline-block"></div><p class="mb-1">₹${amt} — ${UPI}</p><a class="btn btn-marigold btn-sm" href="${link}">UPI app se pay karein</a><p class="small-note mt-2">Payment ke baad screenshot aur apna email developer ko bhejein. License jaanch ke baad chalu hoga.</p>${WHATSAPP?`<a class="btn btn-teal btn-sm" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent('CSC Suite '+plan+' ₹'+amt+' payment kiya. Mera email: ')}">WhatsApp karein</a>`:''}`;
     if(window.QRCode) new QRCode(out.firstChild,{text:link,width:180,height:180});
