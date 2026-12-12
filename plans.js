@@ -3,7 +3,7 @@
 const FREE=['home','buy','shop'];
 const F={cutter:'Document Cutter',frontback:'Front + Back A4',resize:'Resize / KB',pdf:'PDF Converter',photoprint:'Photo Print',a4grid:'A4 Photo Grid',sign:'Signature Cleaner',namephoto:'Name on Photo',age:'Age Calculator',links:'Government Links',jobs:'New Vacancies',arzi:'Application Letter',bill:'Bill',khata:'Ledger',
 removebg:'Background Remover',passpro:'Passport Photo Pro',imgtools:'Image Tools',a4center:'A4 Print Center',resume:'Resume Maker',language:'Typing Studio',daily:'Daily Work Hub',pincode:'PIN Code',
-pdfpro:'PDF Editor + OCR',bulk:'Bulk Processing',school:'School ID Card',resume30:'Resume Studio 30',vault:'File Vault',presets:'Custom Presets'};
+pdfpro:'PDF Editor + OCR',bulk:'Bulk Processing',school:'School ID Card',resume30:'Resume Studio',vault:'File Vault',presets:'Custom Presets'};
 const k=Object.keys(F), upto=last=>Object.fromEntries(k.slice(0,k.indexOf(last)+1).map(x=>[x,true]));
 const DEF={discount:30,basic:{name:'Basic',price:900,years:1,features:upto('khata')},standard:{name:'Standard',price:2500,years:2,features:upto('pincode')},pro:{name:'Pro',price:5000,years:5,features:upto('presets')}};
 const norm=p=>({...p,n:p.n||p.years||1,unit:p.unit==='month'?'month':'year',features:p.features||{}});

@@ -72,24 +72,62 @@ $('dBackup').onclick=()=>downloadBlob(new Blob([JSON.stringify({shop:shop(),khat
 $('dRestore').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.khata))throw 0;save('csc_shop',j.shop);save('csc_khata',j.khata.map(r=>({date:String(r.date).replace(/[^\d-]/g,''),work:String(r.work),amt:+r.amt||0,type:['in','out','udhaar'].includes(r.type)?r.type:'in'})));khata();toast('Restored');}catch{toast('Invalid backup file','error')}};
 khata();
 
-/* Resume Studio: 6 layouts x 5 colours = 30 templates */
-const LAY={Classic:'h1{text-align:center;color:C}header{text-align:center;border-bottom:3px solid C}',
- Banner:'header{background:C;color:#fff;padding:18px}h3{color:C}',
- Sidebar:'main{display:grid;grid-template-columns:32% 1fr;gap:18px}aside{background:C18;padding:10px}h1,h3{color:C}',
- Right:'main{display:grid;grid-template-columns:1fr 32%;gap:18px}aside{order:2;border-left:3px solid C;padding-left:10px}h1,h3{color:C}',
- Lines:'h1{color:C;letter-spacing:2px}h3{border-bottom:2px solid C}',
- Boxed:'header{border:3px solid C;padding:12px}h3{background:C;color:#fff;padding:3px 8px}'};
-const COL={Blue:'#1d4ed8',Green:'#047857',Maroon:'#9f1239',Black:'#222222',Purple:'#6d28d9'};
-const F=[['Name','Rahul Kumar'],['Job title','Computer Operator'],['Contact','98XXXXXXXX | rahul@example.com | Hathras, UP'],['Objective','To contribute to the organisation through honest, hard work.'],['Experience','Data Entry Operator, ABC Center (2024-2026)\nForm filling and record keeping'],['Education','BA, 2024\n12th, UP Board, 2021'],['Skills','Hindi/English typing\nMS Office\nInternet'],['Personal','Father’s name: \nDate of birth: \nLanguages: Hindi, English']];
-tool('resume30','bi-file-person','Resume Studio (30)','<select class="form-select mb-2" id="rTpl">'+Object.keys(LAY).flatMap(l=>Object.keys(COL).map(c=>`<option value="${l}|${c}">${l} - ${c}</option>`)).join('')+'</select>'+F.map((f,i)=>i<3?inp('r'+i,f[0]):area('r'+i,f[0],3)).join('')+inp('rPhoto','Photo (optional)','file','accept="image/*"')+'<div class="small-note mb-2">You can also edit the preview directly. Changing the form rebuilds it.</div><iframe id="rView" style="width:100%;height:520px;background:#fff;border:1px solid var(--line)"></iframe>'+btn('rPrint','Print / PDF save'));
+/* Resume Studio: 18 templates, purana resume upload */
+const two='main{display:grid;grid-template-columns:32% 1fr;gap:18px}', dark='header{background:$;color:#fff;padding:18px}';
+const LAY={Classic:'header{text-align:center;border-bottom:3px solid $}h1{color:$}',
+'Banner':dark+'h3{color:$}','Left Sidebar':two+'aside{background:$18;padding:10px}h1,h3{color:$}',
+'Right Sidebar':'main{display:grid;grid-template-columns:1fr 32%;gap:18px}aside{order:2;border-left:3px solid $;padding-left:10px}h1,h3{color:$}',
+'Lines':'h1{color:$;letter-spacing:2px}h3{border-bottom:2px solid $}','Boxed':'header{border:3px solid $;padding:12px}h3{background:$;color:#fff;padding:3px 8px}',
+'Elegant':'body{font-family:Georgia,serif}header{text-align:center}h3{text-align:center;color:$;border-block:1px solid $}',
+'Dark Sidebar':two+'aside{background:$;color:#fff;padding:12px;min-height:220mm}h1,section h3{color:$}',
+'Top Stripe':'header{border-top:14px solid $;padding-top:10px}h3{color:$;text-transform:uppercase}',
+'Left Bar':'body{border-left:10px solid $;padding-left:16px}h1,h3{color:$}',
+'Timeline':'section h3{color:$}section p{border-left:3px solid $;padding-left:12px}',
+'Compact':'body{font-size:11.5px;line-height:1.35}'+two+'h3{color:$;margin:8px 0 2px}p{margin:0}',
+'Minimal':'body{font-family:Helvetica,Arial}h1{font-weight:300;font-size:34px}h3{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:$}',
+'Double Line':'header{border-bottom:6px double $;text-align:right}h3{border-bottom:4px double $}',
+'Centered':'body{text-align:center}h1{color:$}h3{color:$}h3:after{content:"";display:block;width:40px;margin:3px auto;border-bottom:3px solid $}',
+'Soft Header':'header{background:$18;border-radius:18px;padding:18px}h1{color:$}h3{background:$18;border-radius:8px;padding:4px 10px}',
+'Photo Left':'header img{float:left;margin-right:16px;border-radius:50%}header{border-bottom:3px solid $;padding-bottom:10px}h3{color:$}',
+'Table Style':'section h3,aside h3{border:1px solid $;background:$18;padding:5px;margin-bottom:0}p{border:1px solid $;border-top:0;padding:8px;margin-top:0}'};
+const COL='#1d4ed8';
+const F=[['Name','Rahul Kumar'],['Job title','Computer Operator'],['Contact','98XXXXXXXX | rahul@example.com | Hathras, UP'],['Objective','To contribute to the organisation through honest, hard work.'],['Experience','Data Entry Operator, ABC Center (2024-2026)'],['Education','BA, 2024\n12th, UP Board, 2021'],['Skills','Hindi/English typing\nMS Office'],['Personal','Father’s name: \nDate of birth: '],['Other','']];
+tool('resume30','bi-file-person','Resume Studio','<label class="form-label">Upload old resume (PDF, DOCX, TXT or photo)</label><input type="file" class="form-control mb-2" id="rOld" accept=".pdf,.docx,.txt,image/*"><select class="form-select mb-2" id="rTpl">'+Object.keys(LAY).map(l=>`<option>${l}</option>`).join('')+'</select>'+inp('rCol','Colour','color',`value="${COL}"`)+F.map((f,i)=>i<3?inp('r'+i,f[0]):area('r'+i,f[0],3)).join('')+inp('rPhoto','Photo (optional)','file','accept="image/*"')+'<div class="small-note mb-2">Tap the preview to edit text directly. Template and colour keep those edits; changing the form rebuilds it.</div><iframe id="rView" style="width:100%;height:520px;background:#fff;border:1px solid var(--line)"></iframe>'+btn('rPrint','Print / PDF save'));
 let rImg='';
+const css=()=>'*{-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;background:#fff;color:#111;font-size:13px;line-height:1.5}h1{margin:0}img{width:90px;height:115px;object-fit:cover;float:right}header{overflow:hidden}'+LAY[$('rTpl').value].replaceAll('$',$('rCol').value);
 function resume(){
-  const [l,c]=$('rTpl').value.split('|'),v=i=>esc($('r'+i).value).replace(/\n/g,'<br>'),sec=i=>v(i)?`<h3>${F[i][0]}</h3><p>${v(i)}</p>`:'';
-  $('rView').srcdoc=`<meta charset="utf-8"><style>*{-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;background:#fff;color:#111;font-size:13px;line-height:1.5}h1{margin:0}img{width:90px;height:115px;object-fit:cover;float:right}header{overflow:hidden}${LAY[l].replaceAll('C',COL[c])}</style><body contenteditable><header>${rImg?`<img src="${rImg}">`:''}<h1>${v(0)}</h1><div>${v(1)}</div><div>${v(2)}</div></header><main><aside>${sec(6)}${sec(7)}</aside><section>${sec(3)}${sec(4)}${sec(5)}</section></main></body>`;
+  const v=i=>esc($('r'+i).value).replace(/\n/g,'<br>'),sec=i=>v(i)?`<h3>${F[i][0]}</h3><p>${v(i)}</p>`:'';
+  $('rView').srcdoc=`<meta charset="utf-8"><style id="css">${css()}</style><body contenteditable><header>${rImg?`<img src="${rImg}">`:''}<h1>${v(0)}</h1><div>${v(1)}</div><div>${v(2)}</div></header><main><aside>${sec(6)}${sec(7)}</aside><section>${sec(3)}${sec(4)}${sec(5)}${sec(8)}</section></main></body>`;
 }
 F.forEach((f,i)=>{$('r'+i).value=f[1];$('r'+i).oninput=resume;});
-$('rTpl').onchange=resume;
+$('rTpl').onchange=$('rCol').oninput=()=>{const el=$('rView').contentDocument.getElementById('css');if(el)el.textContent=css();};
 $('rPhoto').onchange=async e=>{if(e.target.files[0]){rImg=await fileToDataURL(e.target.files[0]);resume();}};
+const addScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);});
+async function readOld(f){
+  if(/\.txt$/i.test(f.name)) return f.text();
+  if(/\.docx$/i.test(f.name)){if(!window.mammoth)await addScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');return (await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}
+  if(/\.pdf$/i.test(f.name)){const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';for(let p=1;p<=d.numPages;p++)t+=(await (await d.getPage(p)).getTextContent()).items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('')+'\n';return t;}
+  return (await Tesseract.recognize(f,'eng+hin')).data.text;
+}
+const HEADS=[[3,/^(career )?(objective|summary|profile)|^उद्देश्य/i],[4,/^(work |professional )?(experience|employment)|^अनुभव/i],[5,/^(education|qualification|academic)|^(शिक्षा|योग्यता)/i],[6,/^(technical |key |computer )?skills?|^कौशल/i],[7,/^personal|^व्यक्तिगत/i],[8,/^(hobbies|declaration|projects?|achievements|certificat|languages)/i]];
+$('rOld').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;toast('Reading resume...','info');
+  try{
+    const lines=(await readOld(f)).split('\n').map(l=>l.trim()).filter(Boolean);
+    if(!lines.length)return toast('No text found. Upload a clear photo of the resume instead.','error');
+    const out=F.map(()=>[]);let cur=-1;
+    for(const l of lines){
+      const h=l.length<45&&HEADS.find(x=>x[1].test(l));
+      if(h){cur=h[0];const rest=l.split(/:(.+)/)[1];if(cur===8)out[8].push(l);else if(rest)out[cur].push(rest.trim());continue;}
+      if(cur<0&&/^(resume|curriculum vitae|bio[- ]?data|cv)$/i.test(l))continue;
+      if(cur<0&&!out[0].length)out[0].push(l);
+      else if(cur<0&&/@|\d{5}/.test(l))out[2].push(l);
+      else out[cur<0?8:cur].push(l);
+    }
+    out.forEach((a,i)=>$('r'+i).value=a.join(i===2?' | ':'\n'));resume();toast('Loaded. Check each box and correct it.');
+  }catch(x){console.warn(x);toast('Could not read this file','error');}
+  e.target.value='';
+};
 $('rPrint').onclick=()=>{const w=$('rView').contentWindow;w.focus();w.print();};
 resume();
 
